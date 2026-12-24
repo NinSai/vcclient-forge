@@ -3,10 +3,12 @@ from __future__ import annotations
 import gc
 import math
 import threading
+import time
 import weakref
 from typing import Any
 
 from vcclient.device import DeviceConfig, get_device_catalog
+from vcclient.domain.core import AdaptivePolicy, compute_latency_budget, percentile
 from vcclient.exception import VCClientError
 from vcclient.logger import logger
 from vcclient.server.api_common import (
@@ -56,6 +58,8 @@ _startup_thread: threading.Thread | None = None
 _ws_hub: Any = None
 _pipeline_cache_key: tuple[Any, ...] | None = None
 _pipeline_cache_ref: weakref.ref[VCPipeline] | None = None
+_adaptive_policy = AdaptivePolicy()
+_adaptive_event: dict | None = None
 
 
 def set_websocket_hub(hub: Any) -> None:
@@ -101,8 +105,32 @@ def is_session_recording_active() -> bool:
     return vc is not None and vc.vc_info.recording_start_flag
 
 
+def _perf_percentiles() -> tuple[float | None, float | None]:
+    vc = VoiceChanger.peek_instance()
+    times = list(getattr(vc, "conversion_times_ms", []) or []) if vc is not None else []
+    return percentile(times, 50), percentile(times, 99)
+
+
 def _build_state_locked() -> SessionState:
+    global _adaptive_event
     locked_fields = list(LOCKED_SESSION_FIELDS)
+    latency_budget = None
+    if _active_snapshot is not None:
+        p50, p99 = _perf_percentiles()
+        latency_budget = compute_latency_budget(
+            chunk_sec=_active_snapshot.chunk_sec,
+            extra_frame_sec=_active_snapshot.extra_frame_sec,
+            processing_p50_ms=round(p50, 1) if p50 is not None else None,
+            processing_p99_ms=round(p99, 1) if p99 is not None else None,
+            effects_ms=_active_snapshot.output_effects.declared_latency_ms,
+        )
+        _adaptive_policy.enabled = _active_snapshot.adaptive_quality
+        if _status == "running":
+            event = _adaptive_policy.evaluate(
+                now=time.monotonic(), chunk_sec=_active_snapshot.chunk_sec, processing_p99_ms=p99
+            )
+            if event is not None:
+                _adaptive_event = event
     if _status in ("starting", "running") and _active_snapshot is not None and _active_snapshot.boost_mode:
         locked_fields.append("formant_shift")
     return SessionState(
@@ -113,6 +141,8 @@ def _build_state_locked() -> SessionState:
         output_sample_rate=_output_sample_rate,
         monitor_sample_rate=_monitor_sample_rate,
         last_error=_last_error,
+        latency_budget=latency_budget,
+        adaptive_event=_adaptive_event,
     )
 
 
@@ -615,6 +645,19 @@ def put_session(
     global _status, _active_snapshot, _input_sample_rate, _output_sample_rate, _monitor_sample_rate
     global _last_error, _generation, _startup_thread
 
+    if snapshot.output_effects is None or snapshot.adaptive_quality is None:
+        from ..settings_manager import get_settings
+
+        persisted, _etag = get_settings()
+        snapshot = snapshot.model_copy(
+            update={
+                "output_effects": snapshot.output_effects or persisted.output_effects,
+                "adaptive_quality": (
+                    snapshot.adaptive_quality if snapshot.adaptive_quality is not None else persisted.adaptive_quality
+                ),
+            }
+        )
+
     with _lock:
         current_state = _build_state_locked()
         verify_if_match(if_match, compute_etag(current_state.model_dump()))
@@ -669,6 +712,7 @@ def put_session(
             )
 
         _validate_live_scalars(snapshot, _input_sample_rate)
+        _adaptive_policy.note_manual_change(time.monotonic())
         vc = VoiceChanger.get_instance()
         _active_snapshot = snapshot
         vc.apply_live_snapshot(snapshot)

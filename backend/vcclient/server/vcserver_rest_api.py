@@ -19,6 +19,7 @@ from vcclient.logger import logger
 from vcclient.server.api_common import DomainApiError, DomainApiRoute, is_recording_active
 from vcclient.server.server_const import get_frontend_path
 from vcclient.server.vcserver_rest_api_devices import RestAPIDevices
+from vcclient.server.vcserver_rest_api_domain import RestAPIDomain
 from vcclient.server.vcserver_rest_api_models import RestAPIModels
 from vcclient.server.vcserver_rest_api_session import RestAPISession
 from vcclient.server.vcserver_rest_api_settings import RestAPISettings
@@ -127,6 +128,7 @@ def _create_rest_api() -> FastAPI:
     app_fastapi.include_router(rest_settings.router)
     rest_session = RestAPISession()
     app_fastapi.include_router(rest_session.router)
+    app_fastapi.include_router(RestAPIDomain().router)
 
     domain_system_router = APIRouter(route_class=DomainApiRoute)
 

@@ -4,6 +4,8 @@ from typing import Literal, TypeAlias
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from vcclient.domain.core import LatencyBudget
+from vcclient.domain.effects import OutputEffectsSettings
 from vcclient.server.api_common import ApiErrorResponse
 
 from ..voice_changer_const import PitchEstimatorType, VoiceChangerInputMode
@@ -85,6 +87,9 @@ class SessionSnapshot(BaseModel):
     enable_performance_monitor: bool = True
     realtime_process_status_enabled: bool = True
     realtime_output_status_enabled: bool = True
+    # None = inherit persisted user settings (resolved in put_session).
+    output_effects: OutputEffectsSettings | None = None
+    adaptive_quality: bool | None = None
 
 
 class SessionState(BaseModel):
@@ -97,3 +102,5 @@ class SessionState(BaseModel):
     output_sample_rate: int | None = None
     monitor_sample_rate: int | None = None
     last_error: ApiErrorResponse | None = None
+    latency_budget: LatencyBudget | None = None
+    adaptive_event: dict | None = None

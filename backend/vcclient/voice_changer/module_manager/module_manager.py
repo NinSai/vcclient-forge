@@ -85,6 +85,7 @@ RVC_REQUIRED_MODULES = [
 _module_status_list: list[ModuleStatus] = []
 _download_threads: dict[str, Thread | None] = {}
 _status_initialized: bool = False
+_hash_cache: dict[str, tuple[int, int, bool]] = {}
 
 
 def _get_target_module(id: str) -> ModuleInfo:
@@ -106,12 +107,40 @@ def get_module_filepath(id: str) -> Path:
     return _get_target_module(id).save_to
 
 
+def _verify_module_hash(module_info: ModuleInfo) -> bool:
+    """Fail closed: an existing file is valid only if its SHA-256 matches.
+
+    Cached by (size, mtime) so repeat status checks do not re-read large files.
+    """
+    try:
+        st = module_info.save_to.stat()
+    except OSError:
+        return False
+    key = str(module_info.save_to)
+    cached = _hash_cache.get(key)
+    if cached is not None and cached[0] == st.st_size and cached[1] == st.st_mtime_ns:
+        return cached[2]
+    hasher = hashlib.sha256()
+    try:
+        with module_info.save_to.open("rb") as f:
+            while chunk := f.read(1048576):
+                hasher.update(chunk)
+    except OSError:
+        return False
+    valid = hasher.hexdigest() == module_info.hash
+    if not valid:
+        logger.error("module hash mismatch, treating as invalid: %s", module_info.id)
+    _hash_cache[key] = (st.st_size, st.st_mtime_ns, valid)
+    return valid
+
+
 def reload_modules() -> None:
     global _module_status_list, _status_initialized
     _module_status_list = []
     for module_info in REGISTERED_MODULES:
         present = _is_module_file_present(module_info.save_to)
-        _module_status_list.append(ModuleStatus(info=module_info, downloaded=present, valid=present))
+        valid = present and _verify_module_hash(module_info)
+        _module_status_list.append(ModuleStatus(info=module_info, downloaded=present, valid=valid))
     _status_initialized = True
     logger.info("Module status: %s", _module_status_list)
 

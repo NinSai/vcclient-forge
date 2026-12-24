@@ -32,6 +32,10 @@ entries:
   - cpu-session-options-and-threading-rationale.md
   - rmvpe-input-length-and-extra-frame-rationale.md
   - boost-mode-architecture-and-ep-dispatch-rationale.md
+  - domain-layer-and-latency-budget.md
+  - scenes-hotkeys-obs.md
+  - engines-recovery-and-transfer.md
+  - voice-models-browser.md
 ---
 
 # VCClient Forge Knowledge Base

@@ -14,6 +14,8 @@ from vcclient.device import (
     get_device_catalog,
     reconcile_persisted_compute_device,
 )
+from vcclient.domain.effects import OutputEffectsSettings
+from vcclient.domain.scenes import HotkeyBinding, ModelMeta, ObsSettings, Scene
 from vcclient.server.api_common import DomainApiError, compute_etag, verify_if_match
 
 from .. import voice_changer_const
@@ -65,6 +67,15 @@ class UserSettings(BaseModel):
     enable_performance_monitor: bool = True
     realtime_process_status_enabled: bool = True
     realtime_output_status_enabled: bool = True
+    output_effects: OutputEffectsSettings = Field(default_factory=OutputEffectsSettings)
+    adaptive_quality: bool = False
+    scenes: list[Scene] = Field(default_factory=list)
+    hotkey_bindings: list[HotkeyBinding] = Field(default_factory=list)
+    obs: ObsSettings = Field(default_factory=ObsSettings)
+    model_meta: dict[str, ModelMeta] = Field(default_factory=dict)
+    device_recovery_enabled: bool = True  # opt-out: recover from device loss
+    telemetry_enabled: bool = False  # opt-in, local aggregation only
+    telemetry_endpoint: str | None = None  # unset = never sends anything
 
 
 def _validate_finite_range(name: str, value: float, low: float, high: float) -> None:
@@ -289,3 +300,18 @@ def clear_model_id_if_matches(model_id: str) -> None:
             if "current_slot_index" in raw:
                 raw["current_slot_index"] = -1
             _atomic_write_text(config_path, json.dumps(raw, indent=4))
+
+
+def mutate_settings(mutator) -> UserSettings:
+    """Read-modify-write persisted settings under the settings lock.
+
+    Used by scene/hotkey/OBS/tag endpoints so they never clobber unrelated
+    fields. The mutator receives the current UserSettings and edits it in
+    place (or raises DomainApiError to abort without writing).
+    """
+    with _lock:
+        settings = _read_settings_locked()
+        mutator(settings)
+        validate_user_settings(settings)
+        _atomic_write_text(_config_path(), settings.model_dump_json(indent=4))
+        return settings

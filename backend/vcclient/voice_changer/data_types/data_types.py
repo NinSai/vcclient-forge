@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field
 
 from ..voice_changer_const import AudioDeviceType, VoiceChangerInputMode
 
@@ -21,6 +21,18 @@ class AudioDevice(BaseModel):
     max_input_channels: int = 0
     max_output_channels: int = 0
     default_samplerate: int = 0
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def virtual_mic_kind(self) -> str | None:
+        name = self.name.lower()
+        if "vb-audio" in name or "vb-cable" in name or "cable input" in name or "cable output" in name:
+            return "vb-cable"
+        if "voicemeeter" in name:
+            return "voicemeeter"
+        if "virtual" in name and ("mic" in name or "audio" in name):
+            return "virtual"
+        return None
 
     def uses_wasapi_exclusive(self, exclusive: bool) -> bool:
         return exclusive and "WASAPI" in self.host_api

@@ -4,6 +4,8 @@ import json
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr, field_validator
 
+from vcclient.domain.core import VoiceCapabilities
+
 from ..voice_changer_const import (
     EmbedderSelection,
     InferencerType,
@@ -124,6 +126,13 @@ class StoredModelParams(BaseModel):
             chunk_sec=self.chunk_sec,
             pitch_estimator=self.pitch_estimator,
             boost_mode=self.boost_mode,
+            capabilities=VoiceCapabilities.from_facts(
+                is_f0=self.is_f0,
+                has_index=self.index_file is not None and self.index_file.strip() != "",
+                sample_rate=self.sample_rate,
+                embedder=self.embedder,
+                metadata_embedder=self.metadata_embedder,
+            ),
         )
 
 
@@ -148,6 +157,7 @@ class Model(BaseModel):
     chunk_sec: float
     pitch_estimator: PitchEstimatorType
     boost_mode: bool = False
+    capabilities: VoiceCapabilities | None = None
 
 
 class ModelUpdate(BaseModel):

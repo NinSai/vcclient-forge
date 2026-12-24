@@ -8,6 +8,7 @@ import numpy as np
 import samplerate as sr
 from scipy.io import wavfile
 
+from vcclient.domain.effects import OutputEffects
 from vcclient.logger import logger
 from vcclient.process_priority import realtime_audio_thread
 
@@ -113,6 +114,8 @@ class VoiceChanger(EventEmitter):
         self._passthrough_gate_open = True
         self._passthrough_gate_below_samples = 0
         self.waveform_rest = np.array([], dtype=np.float32)
+        self.output_effects = OutputEffects()
+        self.conversion_times_ms: list[float] = []
         self.convert_chunk_bulk_queue_in = Queue()
         self.convert_chunk_bulk_queue_out = Queue()
         self.convert_chunk_bulk_queue_monitor = Queue()
@@ -703,6 +706,17 @@ class VoiceChanger(EventEmitter):
             np.ndarray: converted waveform for monitor. int16 or float32. shape: (n,)
         """
         snap = getattr(self, "_active_snapshot", None)
+        _t0 = time.perf_counter()
+        try:
+            return self._convert_chunk_timed(waveform, snap)
+        finally:
+            times = getattr(self, "conversion_times_ms", None)
+            if times is None:
+                times = self.conversion_times_ms = []
+            times.append((time.perf_counter() - _t0) * 1000.0)
+            del times[:-200]
+
+    def _convert_chunk_timed(self, waveform: np.ndarray, snap: Any) -> tuple[np.ndarray, np.ndarray | None]:
         if snap is not None:
             perf_enabled = snap.realtime_process_status_enabled and snap.enable_performance_monitor
         else:
@@ -911,6 +925,21 @@ class VoiceChanger(EventEmitter):
         else:
             crossfaded_waveform = converted_waveform
 
+        effects = getattr(snap, "output_effects", None) if snap is not None else None
+        if effects is not None and effects.enabled:
+            if not hasattr(self, "output_effects"):
+                self.output_effects = OutputEffects()
+            normalized = (
+                crossfaded_waveform.astype(np.float32) / 32768.0
+                if crossfaded_waveform.dtype == np.int16
+                else crossfaded_waveform.astype(np.float32, copy=False)
+            )
+            processed = self.output_effects.process(normalized, self.vc_info.vc_output_sample_rate, effects)
+            crossfaded_waveform = (
+                np.clip(processed * 32768.0, -32768.0, 32767.0).astype(np.int16)
+                if crossfaded_waveform.dtype == np.int16
+                else processed
+            )
         resampled_waveform_out = self._exec_resample_out(crossfaded_waveform)
         if vc_output_bitdepth != input_data_type:
             if input_data_type == np.int16:

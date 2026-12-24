@@ -267,6 +267,8 @@ def test_get_session_is_readonly_when_stopped(
         "output_sample_rate": None,
         "monitor_sample_rate": None,
         "last_error": None,
+        "latency_budget": None,
+        "adaptive_event": None,
     }
 
 

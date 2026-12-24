@@ -215,7 +215,7 @@ def test_download_verifies_real_sha256_hash_and_manages_file_lifecycle(
             assert save_path.read_bytes() == existing_bytes
 
 
-def test_reload_modules_checks_presence_without_rehashing(
+def test_reload_modules_verifies_hash_and_fails_closed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -243,17 +243,17 @@ def test_reload_modules_checks_presence_without_rehashing(
     assert empty_status.downloaded is False
     assert empty_status.valid is False
 
-    # 3. Non-empty regular file -> downloaded=True, valid=True without invoking SHA-256
+    # 3. Non-empty file with wrong hash -> downloaded=True, valid=False (fail closed)
     save_path.write_bytes(b"non-empty-onnx-bytes")
-
-    def fail_sha256(*_args: object, **_kwargs: object) -> object:
-        raise AssertionError("reload_modules must not compute SHA-256 on startup")
-
-    monkeypatch.setattr(hashlib, "sha256", fail_sha256)
     reload_modules()
     present_status = get_modules()[0]
     assert present_status.downloaded is True
-    assert present_status.valid is True
+    assert present_status.valid is False
+
+    # 4. File matching the registered hash -> valid=True
+    save_path.write_bytes(b"different_hash_unused_on_reload")
+    reload_modules()
+    assert get_modules()[0].valid is True
 
 
 @pytest.mark.parametrize(
