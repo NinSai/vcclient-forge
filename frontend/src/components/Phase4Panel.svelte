@@ -20,8 +20,8 @@
 
   async function refresh() {
     try {
-      engines = (await api('/api/domain/engines')).engines;
-      plugins = (await api('/api/domain/plugins')).plugins;
+      engines = (await api('/api/domain/engines')).engines ?? [];
+      plugins = (await api('/api/domain/plugins')).plugins ?? [];
       recovery = await api('/api/domain/recovery');
     } catch { message = ui.t('forge.domain_error'); }
   }
@@ -49,7 +49,7 @@
 <div class="phase4">
   <h4>{ui.t('forge.engines')}</h4>
   {#each engines as engine (engine.id)}
-    <p><strong>{engine.name}</strong> — {engine.status} [{engine.backends.join(', ')}]<br /><small>{engine.detail}</small></p>
+    <p><strong>{engine.name}</strong> — {engine.status} [{engine.backends?.join(', ') ?? ''}]<br /><small>{engine.detail}</small></p>
   {/each}
 
   <h4>{ui.t('forge.device_recovery')}</h4>

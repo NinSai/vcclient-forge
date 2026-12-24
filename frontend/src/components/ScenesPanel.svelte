@@ -37,14 +37,15 @@
   async function refresh() {
     try {
       const data = await api('/api/domain/scenes');
-      scenes = data.scenes; conflicts = data.conflicts;
+      scenes = data.scenes ?? []; conflicts = data.conflicts ?? [];
       const hk = await api('/api/domain/hotkeys');
       hotkeyStatus = hk.status;
-      bindings = Object.fromEntries(hk.bindings.map((b: { action: string; hotkey: string }) => [b.action, b.hotkey]));
+      bindings = Object.fromEntries((hk.bindings ?? []).map((b: { action: string; hotkey: string }) => [b.action, b.hotkey]));
       const o = await api('/api/domain/obs');
       obs = o.settings; hasPassword = o.has_password;
-      models = await api('/api/models');
-      meta = await api('/api/domain/model-meta');
+      const modelData = await api('/api/models');
+      models = Array.isArray(modelData) ? modelData : (modelData?.models ?? []);
+      meta = (await api('/api/domain/model-meta')) ?? {};
     } catch { message = ui.t('forge.domain_error'); }
   }
 

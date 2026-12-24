@@ -17,10 +17,7 @@
   import { onDestroy } from 'svelte';
   import { AudioMeters, bufferHistoryDurationMs, levelMeterFraction, type BufferPoint } from '../lib/audio-meters.svelte';
   import BufferChart from './BufferChart.svelte';
-  import DomainPanel from './DomainPanel.svelte';
-  import ScenesPanel from './ScenesPanel.svelte';
-  import Phase4Panel from './Phase4Panel.svelte';
-  import VoiceModelsPanel from './VoiceModelsPanel.svelte';
+  import LazyPanel from './LazyPanel.svelte';
   function accessibleLevel(value: number | undefined): string {
     if (value === undefined) return '—';
     if (value === 0) return '−∞ dBFS';
@@ -205,21 +202,9 @@
       <summary><AudioWaveform size={17} />{ui.t('common.settings_dialog.noise_suppression')}</summary>
       <div class="control-group-body"><NoiseSettings /></div>
     </details>
-    <details class="control-group">
-      <summary><AudioWaveform size={17} />{ui.t('forge.domain_panel')}</summary>
-      <div class="control-group-body"><DomainPanel /></div>
-    </details>
-    <details class="control-group">
-      <summary><AudioWaveform size={17} />{ui.t('forge.scenes_panel')}</summary>
-      <div class="control-group-body"><ScenesPanel /></div>
-    </details>
-    <details class="control-group">
-      <summary><AudioWaveform size={17} />{ui.t('forge.phase4_panel')}</summary>
-      <div class="control-group-body"><Phase4Panel /></div>
-    </details>
-    <details class="control-group">
-      <summary><AudioWaveform size={17} />{ui.t('forge.vm_panel')}</summary>
-      <div class="control-group-body"><VoiceModelsPanel /></div>
-    </details>
+    <LazyPanel title={ui.t('forge.domain_panel')} loader={() => import('./DomainPanel.svelte')} />
+    <LazyPanel title={ui.t('forge.scenes_panel')} loader={() => import('./ScenesPanel.svelte')} />
+    <LazyPanel title={ui.t('forge.phase4_panel')} loader={() => import('./Phase4Panel.svelte')} />
+    <LazyPanel title={ui.t('forge.vm_panel')} loader={() => import('./VoiceModelsPanel.svelte')} />
   </section>
 </div>

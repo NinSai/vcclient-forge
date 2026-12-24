@@ -29,7 +29,12 @@
   async function refreshBudget() {
     try {
       const res = await fetch('/api/domain/latency-budget');
-      if (res.ok) budget = await res.json();
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data?.total_avg_ms === 'number' && typeof data?.chunk_fill_avg_ms === 'number') {
+          budget = { remedies: [], ...data };
+        }
+      }
     } catch { /* backend offline; keep last value */ }
   }
 
@@ -129,7 +134,7 @@
     <p class="muted">
       {ui.t('forge.latency_total', { avg: budget.total_avg_ms.toFixed(0), worst: budget.total_worst_ms.toFixed(0) })}
       · {budget.verdict}
-      {#if budget.processing_p99_ms !== null}· p99 {budget.processing_p99_ms.toFixed(0)} ms{/if}
+      {#if typeof budget.processing_p99_ms === 'number'}· p99 {budget.processing_p99_ms.toFixed(0)} ms{/if}
     </p>
     {#each budget.remedies as remedy}<p class="muted">{remedy}</p>{/each}
   {:else}
