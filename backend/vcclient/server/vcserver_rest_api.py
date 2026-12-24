@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -167,5 +168,17 @@ def _create_rest_api() -> FastAPI:
         raise StarletteHTTPException(status_code=404, detail="Not Found")
 
     app_fastapi.mount("/api", unknown_api)
+    # Windows registry can map .js to text/plain, which browsers reject for
+    # module scripts (blank page). Pin the frontend asset MIME types.
+    for ext, mime in {
+        ".js": "text/javascript",
+        ".mjs": "text/javascript",
+        ".css": "text/css",
+        ".wasm": "application/wasm",
+        ".json": "application/json",
+        ".svg": "image/svg+xml",
+        ".html": "text/html",
+    }.items():
+        mimetypes.add_type(mime, ext, strict=True)
     app_fastapi.mount("/", StaticFiles(directory=str(get_frontend_path()), html=True, check_dir=False), name="frontend")
     return app_fastapi
