@@ -21,6 +21,7 @@ from pathlib import Path
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from vcclient.domain import vst_pack
 from vcclient.domain.engines import discover_plugins
 from vcclient.domain.vst_host import VstHost, VstSettings, pedalboard_available
 from vcclient.logger import logger
@@ -115,6 +116,11 @@ class RestAPIVst:
         r("/api/domain/vst/load", self.post_load, methods=["POST"])
         r("/api/domain/vst/unload", self.post_unload, methods=["POST"])
         r("/api/domain/vst/param", self.post_param, methods=["POST"])
+        r("/api/domain/vst/pack", self.get_pack, methods=["GET"])
+        r("/api/domain/vst/pack/install", self.post_pack_install, methods=["POST"], status_code=202)
+        r("/api/domain/vst/pack/install/{job_id}", self.get_pack_job, methods=["GET"])
+        r("/api/domain/vst/pack/uninstall", self.post_pack_uninstall, methods=["POST"])
+        r("/api/domain/vst/pack/updates", self.get_pack_updates, methods=["GET"])
 
     def get_vst(self) -> dict:
         return _payload()
@@ -161,3 +167,75 @@ class RestAPIVst:
         _save_state(settings)
         _host.set_param(payload.name, payload.value)
         return _payload()
+
+
+class _PackRequest(BaseModel):
+    plugin_id: str
+    license_accepted: bool = False
+
+
+_pack_jobs: dict[str, dict] = {}
+
+
+def _pack_error(exc: vst_pack.VstPackError) -> DomainApiError:
+    return DomainApiError(exc.status, exc.code, str(exc))
+
+
+# Pack endpoints are module-level helpers bound onto RestAPIVst below to keep
+# the class diff small.
+def _get_pack(self) -> dict:
+    return vst_pack.pack_status()
+
+
+def _post_pack_install(self, payload: _PackRequest) -> dict:
+    if not payload.license_accepted:
+        raise DomainApiError(403, "license_not_accepted", "Accept the plugin license shown on its card first.")
+    try:
+        entry = vst_pack.entry_or_404(payload.plugin_id)
+    except vst_pack.VstPackError as exc:
+        raise _pack_error(exc) from exc
+    job_id = uuid.uuid4().hex
+    job: dict = {"job_id": job_id, "plugin_id": entry["id"], "status": "downloading", "downloaded": 0, "total": entry["size"]}
+    _pack_jobs[job_id] = job
+
+    def _progress(done: int, total) -> None:
+        job["downloaded"], job["total"] = done, total or entry["size"]
+        if total and done >= total:
+            job["status"] = "installing"
+
+    def _run() -> None:
+        try:
+            job.update(vst_pack.install_plugin(entry["id"], progress=_progress))
+        except vst_pack.VstPackError as exc:
+            job.update(status="failed", error=str(exc), code=exc.code)
+        except Exception as exc:  # never leave a job hanging
+            logger.exception("vst pack install failed")
+            job.update(status="failed", error=str(exc))
+
+    threading.Thread(target=_run, name=f"vst-pack-{job_id[:8]}", daemon=True).start()
+    return job
+
+
+def _get_pack_job(self, job_id: str) -> dict:
+    job = _pack_jobs.get(job_id)
+    if job is None:
+        raise DomainApiError(404, "unknown_job", "Unknown install job.")
+    return job
+
+
+def _post_pack_uninstall(self, payload: _PackRequest) -> dict:
+    try:
+        return vst_pack.uninstall_plugin(payload.plugin_id)
+    except vst_pack.VstPackError as exc:
+        raise _pack_error(exc) from exc
+
+
+def _get_pack_updates(self) -> dict:
+    return vst_pack.check_updates()
+
+
+RestAPIVst.get_pack = _get_pack
+RestAPIVst.post_pack_install = _post_pack_install
+RestAPIVst.get_pack_job = _get_pack_job
+RestAPIVst.post_pack_uninstall = _post_pack_uninstall
+RestAPIVst.get_pack_updates = _get_pack_updates

@@ -272,6 +272,9 @@ def default_plugin_dirs() -> list[Path]:
         root = os.environ.get(env)
         if root:
             dirs += [Path(root) / "VST3", Path(root) / "Common Files" / "VST3", Path(root) / "Common Files" / "CLAP"]
+    local = os.environ.get("LOCALAPPDATA")
+    if local:  # per-user VST3 folder (pack installer target, no admin)
+        dirs.append(Path(local) / "Programs" / "Common" / "VST3")
     home = Path.home()
     dirs += [home / ".vst3", home / ".clap"]
     return dirs

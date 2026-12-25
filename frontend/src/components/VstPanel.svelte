@@ -87,7 +87,79 @@
     }, 150);
   }
 
-  onMount(refresh);
+  interface PackPlugin {
+    id: string; name: string; description: string; license: string;
+    version: string; kind: 'zip' | 'installer'; size: number; homepage: string;
+    installed: boolean; managed: boolean;
+  }
+  let pack = $state<PackPlugin[]>([]);
+  let installDir = $state('');
+  let licenseOk = $state(false);
+  let packBusy = $state<Record<string, string>>({});
+  let packProgress = $state<Record<string, number>>({});
+  let updates = $state<Record<string, string>>({});
+
+  async function refreshPack() {
+    try {
+      const data = await api('/api/domain/vst/pack');
+      pack = Array.isArray(data?.plugins) ? data.plugins : [];
+      installDir = String(data?.install_dir ?? '');
+    } catch { /* pack section is optional */ }
+  }
+
+  async function installPack(plugin: PackPlugin) {
+    if (!licenseOk || packBusy[plugin.id]) return;
+    packBusy = { ...packBusy, [plugin.id]: 'Downloading…' };
+    try {
+      const job = await api('/api/domain/vst/pack/install', {
+        method: 'POST',
+        body: JSON.stringify({ plugin_id: plugin.id, license_accepted: true }),
+      });
+      for (let i = 0; i < 600; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const state = await api(`/api/domain/vst/pack/install/${job.job_id}`);
+        if (state.total) packProgress = { ...packProgress, [plugin.id]: Math.round((100 * state.downloaded) / state.total) };
+        packBusy = { ...packBusy, [plugin.id]: state.status === 'installing' ? 'Installing…' : 'Downloading…' };
+        if (state.status === 'installed') { message = `${plugin.name} installed — pick it in the plugin list above.`; break; }
+        if (state.status === 'installer_launched') { message = state.message; break; }
+        if (state.status === 'failed') { message = state.error ?? 'Install failed.'; break; }
+      }
+    } catch { message = ui.t('forge.domain_error'); }
+    packBusy = { ...packBusy, [plugin.id]: '' };
+    await refreshPack();
+    await refresh();
+  }
+
+  async function installAllPack() {
+    for (const plugin of pack.filter((p) => !p.installed)) await installPack(plugin);
+  }
+
+  async function uninstallPack(plugin: PackPlugin) {
+    try {
+      await api('/api/domain/vst/pack/uninstall', {
+        method: 'POST', body: JSON.stringify({ plugin_id: plugin.id }),
+      });
+      message = `${plugin.name} removed.`;
+    } catch { message = 'Could not remove it automatically — delete it from its plugin folder.'; }
+    await refreshPack();
+    await refresh();
+  }
+
+  async function checkPackUpdates() {
+    try {
+      const data = await api('/api/domain/vst/pack/updates');
+      const found: Record<string, string> = {};
+      for (const row of data?.plugins ?? []) {
+        if (row.update_available) found[row.id] = row.latest_version;
+      }
+      updates = found;
+      message = Object.keys(found).length
+        ? 'Newer upstream versions exist; the pack pins tested versions and updates with app releases.'
+        : 'Pack plugins are at the latest upstream versions.';
+    } catch { message = ui.t('forge.domain_error'); }
+  }
+
+  onMount(() => { refresh(); refreshPack(); });
 </script>
 
 <div class="vst-panel">
@@ -153,6 +225,52 @@
       {/each}
     </div>
   {/if}
+  <h4>Plugin pack</h4>
+  <p class="muted">
+    Curated free plugins, downloaded from their official releases, hash-verified,
+    and installed to your per-user VST3 folder{#if installDir} ({installDir}){/if} — no admin needed.
+    Installer-based plugins are launched for you to complete, never run silently.
+  </p>
+  <label class="row">
+    <input type="checkbox" bind:checked={licenseOk} />
+    I accept each plugin's license shown on its card
+  </label>
+  <div class="row">
+    <button type="button" onclick={installAllPack} disabled={!licenseOk || pack.every((p) => p.installed)}>
+      Install whole pack
+    </button>
+    <button type="button" onclick={checkPackUpdates}>Check for updates</button>
+  </div>
+  <div class="pack-grid">
+    {#each pack as plugin (plugin.id)}
+      <article class="pack-card">
+        <header>
+          <strong>{plugin.name}</strong>
+          {#if plugin.installed}<span class="badge">Installed</span>{/if}
+          {#if updates[plugin.id]}<span class="badge">v{updates[plugin.id]} available</span>{/if}
+        </header>
+        <p class="muted">{plugin.description}</p>
+        <p class="muted">
+          {plugin.license} · v{plugin.version} · {(plugin.size / 1048576).toFixed(1)} MB
+          {#if plugin.kind === 'installer'}· installer{/if}
+          · <a href={plugin.homepage} target="_blank" rel="noreferrer">source</a>
+        </p>
+        {#if packBusy[plugin.id]}
+          <progress value={packProgress[plugin.id] ?? 0} max="100"></progress>
+          <span class="muted">{packBusy[plugin.id]} {packProgress[plugin.id] ?? 0}%</span>
+        {:else}
+          <div class="row">
+            <button type="button" onclick={() => installPack(plugin)} disabled={!licenseOk}>
+              {plugin.installed ? 'Reinstall' : plugin.kind === 'installer' ? 'Download & run installer' : 'Install'}
+            </button>
+            {#if plugin.installed && plugin.managed}
+              <button type="button" onclick={() => uninstallPack(plugin)}>Uninstall</button>
+            {/if}
+          </div>
+        {/if}
+      </article>
+    {/each}
+  </div>
   {#if message}<p class="muted" role="status">{message}</p>{/if}
 </div>
 
@@ -164,4 +282,10 @@
   .row input[type='range'] { flex: 1; }
   .params { display: flex; flex-direction: column; gap: 0.35rem; }
   .param-name { min-width: 8rem; }
+  .pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.5rem; }
+  .pack-card { border: 1px solid var(--border, #8884); border-radius: 0.5rem; padding: 0.6rem; display: flex; flex-direction: column; gap: 0.35rem; }
+  .pack-card header { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+  .pack-card p { margin: 0; font-size: 0.85rem; }
+  .badge { font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 999px; background: var(--accent, #2563eb); color: #fff; }
+  progress { width: 100%; }
 </style>
