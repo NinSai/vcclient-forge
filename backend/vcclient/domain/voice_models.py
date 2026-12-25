@@ -40,6 +40,13 @@ MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024
 MAX_ZIP_ENTRIES = 200
 MAX_ZIP_UNCOMPRESSED = 4 * 1024 * 1024 * 1024
 ALLOWED_DOWNLOAD_HOSTS = {"huggingface.co", "cdn-lfs.huggingface.co", "drive.google.com"}
+# Hugging Face redirects file downloads to regional CDN hosts such as
+# us.aws.cdn.hf.co / eu.aws.cdn.hf.co; allow those suffixes.
+ALLOWED_DOWNLOAD_HOST_SUFFIXES = (".cdn.hf.co", ".huggingface.co")
+
+
+def _download_host_allowed(host: str) -> bool:
+    return host in ALLOWED_DOWNLOAD_HOSTS or host.endswith(ALLOWED_DOWNLOAD_HOST_SUFFIXES)
 _MODEL_SUFFIXES = {".pth", ".index"}
 _ICON_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -75,7 +82,7 @@ class SearchResult(BaseModel):
 
 def host_of(url: str) -> str:
     host = (urllib.parse.urlparse(url).hostname or "").lower()
-    if host in {"huggingface.co", "cdn-lfs.huggingface.co"}:
+    if host in {"huggingface.co", "cdn-lfs.huggingface.co"} or host.endswith(".cdn.hf.co"):
         return "huggingface"
     if host == "drive.google.com":
         return "drive"
@@ -227,7 +234,7 @@ def validate_download_url(url: str) -> str:
             raise VoiceModelsError("blocked_host", "Download host is a private address.")
     except ValueError:
         pass  # not an IP literal
-    if host not in ALLOWED_DOWNLOAD_HOSTS:
+    if not _download_host_allowed(host):
         raise VoiceModelsError(
             "blocked_host",
             f"Downloads are only allowed from Hugging Face; {host or 'that host'} is not supported for one-click install.",
