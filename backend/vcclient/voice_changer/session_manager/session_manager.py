@@ -8,6 +8,7 @@ import weakref
 from typing import Any
 
 from vcclient.device import DeviceConfig, format_compute_device_key, get_device_catalog
+from vcclient.domain.adaptive_chunk import AdaptiveChunkController
 from vcclient.domain.core import AdaptivePolicy, compute_latency_budget, percentile
 from vcclient.domain.model_warmup import (
     WarmupStatus,
@@ -74,6 +75,20 @@ _warm_pipeline: VCPipeline | None = None
 _warm_key: tuple[Any, ...] | None = None
 _adaptive_policy = AdaptivePolicy()
 _adaptive_event: dict | None = None
+_adaptive_chunk = AdaptiveChunkController()
+
+
+def adaptive_chunk_status() -> dict:
+    chunk = _active_snapshot.chunk_sec if _active_snapshot else None
+    return _adaptive_chunk.status(chunk)
+
+
+def consume_adaptive_chunk_pending() -> dict | None:
+    return _adaptive_chunk.consume_pending()
+
+
+def note_manual_chunk_change() -> None:
+    _adaptive_chunk.note_manual_change(time.monotonic())
 
 
 def set_websocket_hub(hub: Any) -> None:
@@ -169,12 +184,16 @@ def _build_state_locked() -> SessionState:
             ),
         )
         _adaptive_policy.enabled = _active_snapshot.adaptive_quality
+        _adaptive_chunk.enabled = _active_snapshot.adaptive_quality
         if _status == "running":
             event = _adaptive_policy.evaluate(
                 now=time.monotonic(), chunk_sec=_active_snapshot.chunk_sec, processing_p99_ms=p99
             )
             if event is not None:
                 _adaptive_event = event
+            vc = VoiceChanger.peek_instance()
+            times = list(getattr(vc, "conversion_times_ms", []) or []) if vc is not None else []
+            _adaptive_chunk.evaluate(now=time.monotonic(), chunk_sec=_active_snapshot.chunk_sec, times_ms=times)
     if _status in ("starting", "running") and _active_snapshot is not None and _active_snapshot.boost_mode:
         locked_fields.append("formant_shift")
     return SessionState(
@@ -187,6 +206,7 @@ def _build_state_locked() -> SessionState:
         last_error=_last_error,
         latency_budget=latency_budget,
         adaptive_event=_adaptive_event,
+        adaptive_chunk=_adaptive_chunk.status(_active_snapshot.chunk_sec if _active_snapshot else None),
     )
 
 
@@ -419,6 +439,12 @@ def validate_session_snapshot(snapshot: SessionSnapshot) -> tuple[RVCSlotInfo, i
 
 
 def _error_from_exception(exc: Exception) -> ApiErrorResponse:
+    try:
+        from vcclient.domain.error_fixes import notify_error
+
+        notify_error("Session error", str(exc) or type(exc).__name__, code=type(exc).__name__)
+    except Exception:
+        pass
     if isinstance(exc, DomainApiError):
         return ApiErrorResponse(code=exc.code, message=exc.message, details=exc.details)
     if isinstance(exc, VCClientError):

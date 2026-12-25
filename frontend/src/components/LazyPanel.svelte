@@ -4,7 +4,8 @@
 
   // Collapsible section that loads its panel code only when first opened,
   // and isolates panel crashes so they can never blank the whole app.
-  let { title, loader }: { title: string; loader: () => Promise<{ default: Component }> } = $props();
+  let { title, loader, id = '' }: { title: string; loader: () => Promise<{ default: Component }>; id?: string } = $props();
+  let detailsEl = $state<HTMLDetailsElement | null>(null);
 
   let Panel = $state<Component | null>(null);
   let loadError = $state('');
@@ -18,9 +19,19 @@
       loadError = error instanceof Error ? error.message : String(error);
     }
   }
+  $effect(() => {
+    const handler = (e: Event) => {
+      if ((e as CustomEvent).detail === id && detailsEl) {
+        detailsEl.open = true;
+        detailsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+    window.addEventListener('forge:open-panel', handler);
+    return () => window.removeEventListener('forge:open-panel', handler);
+  });
 </script>
 
-<details class="control-group" ontoggle={onToggle}>
+<details class="control-group" ontoggle={onToggle} bind:this={detailsEl} data-panel-id={id}>
   <summary><AudioWaveform size={17} />{title}</summary>
   <div class="control-group-body">
     {#if loadError}

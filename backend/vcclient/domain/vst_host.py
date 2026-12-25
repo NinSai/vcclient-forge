@@ -213,6 +213,12 @@ class VstHost:
         self._status.state = "failed"
         self._status.notice = notice
         logger.warning("VST host bypassed: %s", notice)
+        try:
+            from vcclient.domain.error_fixes import notify_error
+
+            notify_error("VST3 plugin failed", notice, code="vst_plugin_load_failed")
+        except Exception:
+            pass
 
     def _request(self, header: dict, payload: bytes, timeout: float) -> tuple[dict, bytes]:
         """Send one request, await its reply. Raises TimeoutError/EOFError."""

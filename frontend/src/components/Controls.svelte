@@ -214,12 +214,12 @@
       <summary><AudioWaveform size={17} />{ui.t('common.settings_dialog.noise_suppression')}</summary>
       <div class="control-group-body"><NoiseSettings /></div>
     </details>
-    <LazyPanel title={ui.t('forge.domain_panel')} loader={() => import('./DomainPanel.svelte')} />
+    <LazyPanel id="domain" title={ui.t('forge.domain_panel')} loader={() => import('./DomainPanel.svelte')} />
     <LazyPanel title={ui.t('forge.scenes_panel')} loader={() => import('./ScenesPanel.svelte')} />
     <LazyPanel title={ui.t('forge.phase4_panel')} loader={() => import('./Phase4Panel.svelte')} />
-    <LazyPanel title={ui.t('forge.vm_panel')} loader={() => import('./VoiceModelsPanel.svelte')} />
+    <LazyPanel id="browse" title={ui.t('forge.vm_panel')} loader={() => import('./VoiceModelsPanel.svelte')} />
     <LazyPanel title="Per-app routing presets" loader={() => import('./RoutingPanel.svelte')} />
-    <LazyPanel title="Virtual cable setup (VB-CABLE)" loader={() => import('./VbCablePanel.svelte')} />
+    <LazyPanel id="vbcable" title="Virtual cable setup (VB-CABLE)" loader={() => import('./VbCablePanel.svelte')} />
     <LazyPanel title="Push-to-Talk / VAD" loader={() => import('./TransmitPanel.svelte')} />
     <LazyPanel title="Cleanup + Morph" loader={() => import('./CleanupMorphPanel.svelte')} />
     <LazyPanel title="Loopback latency" loader={() => import('./LoopbackPanel.svelte')} />
@@ -231,10 +231,10 @@
     <LazyPanel title="Performance profiles" loader={() => import('./PerfProfilesPanel.svelte')} />
     <LazyPanel title="Multi-voice cast" loader={() => import('./CastPanel.svelte')} />
     <LazyPanel title="Live translation voice" loader={() => import('./TranslationPanel.svelte')} />
-    <LazyPanel title="VST3 plugin" loader={() => import('./VstPanel.svelte')} />
+    <LazyPanel id="vst" title="VST3 plugin" loader={() => import('./VstPanel.svelte')} />
     <LazyPanel title="Accent flavor" loader={() => import('./AccentPanel.svelte')} />
-    <LazyPanel title="One-click stream setup" loader={() => import('./StreamSetupPanel.svelte')} />
-    <LazyPanel title="Diagnostics" loader={() => import('./DiagnosticsPanel.svelte')} />
+    <LazyPanel id="stream" title="One-click stream setup" loader={() => import('./StreamSetupPanel.svelte')} />
+    <LazyPanel id="diagnostics" title="Diagnostics" loader={() => import('./DiagnosticsPanel.svelte')} />
     <LazyPanel title="Model storage" loader={() => import('./StoragePanel.svelte')} />
     <LazyPanel title="Updates" loader={() => import('./UpdatesPanel.svelte')} />
     <details class="control-group"><summary><AudioWaveform size={17} />Appearance</summary><div class="control-group-body"><AppearancePanel /></div></details>

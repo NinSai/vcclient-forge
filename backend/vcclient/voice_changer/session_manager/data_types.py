@@ -112,3 +112,4 @@ class SessionState(BaseModel):
     last_error: ApiErrorResponse | None = None
     latency_budget: LatencyBudget | None = None
     adaptive_event: dict | None = None
+    adaptive_chunk: dict | None = None

@@ -24,6 +24,8 @@
   let proposal = $state<{ chunk_sec: number; extra_frame_sec: number; meets_target: boolean } | null>(null);
   let calibration = $state<Record<string, unknown> | null>(null);
   let message = $state('');
+  let adaptiveStatus = $state<{ chunk_sec: number | null; reason: string; pending: { chunk_sec: number; reason: string } | null } | null>(null);
+  let applyingAdaptive = false;
   let timer: ReturnType<typeof setInterval> | undefined;
 
   async function refreshBudget() {
@@ -36,6 +38,23 @@
         }
       }
     } catch { /* backend offline; keep last value */ }
+  }
+
+  async function refreshAdaptive() {
+    try {
+      const res = await fetch('/api/domain/adaptive-chunk');
+      if (!res.ok) return;
+      adaptiveStatus = await res.json();
+      if (adaptive && adaptiveStatus?.pending && !applyingAdaptive) {
+        applyingAdaptive = true;
+        const applied = await fetch('/api/domain/adaptive-chunk/apply', { method: 'POST' });
+        if (applied.ok) {
+          const data = await applied.json();
+          if (data.applied) message = `Adaptive chunk: ${data.chunk_sec}s — ${data.reason}`;
+        }
+        applyingAdaptive = false;
+      }
+    } catch { /* offline */ }
   }
 
   async function loadSettings() {
@@ -80,6 +99,7 @@
 
   function applyProposal() {
     if (!proposal) return;
+    void fetch('/api/domain/adaptive-chunk/manual', { method: 'POST' });
     session.setChunkSeconds(proposal.chunk_sec);
     session.setExtraSeconds(proposal.extra_frame_sec);
     session.flush();
@@ -110,7 +130,8 @@
   onMount(() => {
     void refreshBudget();
     void loadSettings();
-    timer = setInterval(refreshBudget, 2000);
+    timer = setInterval(() => { void refreshBudget(); void refreshAdaptive(); }, 2000);
+    void refreshAdaptive();
   });
   onDestroy(() => clearInterval(timer));
 
@@ -169,6 +190,10 @@
     {/if}
   {/if}
   <label><input type="checkbox" bind:checked={adaptive} onchange={saveSettings} /> {ui.t('forge.adaptive_quality')}</label>
+  {#if adaptive && adaptiveStatus}
+    <p class="muted">Adaptive chunk: {adaptiveStatus.chunk_sec ?? '—'}s · {adaptiveStatus.reason}
+      {#if adaptiveStatus.pending}· adjusting to {adaptiveStatus.pending.chunk_sec}s…{/if}</p>
+  {/if}
 
   <div class="domain-row">
     <span>{ui.t('forge.calibration')}</span>

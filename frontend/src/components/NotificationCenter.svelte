@@ -15,7 +15,7 @@
     body: string;
     created_at: number;
     read_at: number | null;
-    action: { label: string; url: string } | null;
+    action: { label: string; url?: string; fix?: { id: string; label: string; panel?: string; endpoint?: string; method?: string } } | null;
   }
 
   let open = $state(false);
@@ -57,6 +57,17 @@
     }
   }
 
+  async function runFix(item: NotificationItem) {
+    const fix = item.action?.fix;
+    if (!fix) return;
+    busy = true;
+    try {
+      if (fix.endpoint) await api(fix.endpoint, { method: fix.method ?? 'POST' });
+      if (fix.panel) window.dispatchEvent(new CustomEvent('forge:open-panel', { detail: fix.panel }));
+      open = false;
+    } catch { /* keep open; error stays visible */ } finally { busy = false; }
+  }
+
   function when(ts: number) {
     return new Date(ts * 1000).toLocaleString();
   }
@@ -96,7 +107,9 @@
                 <p class="title">{item.title}</p>
                 {#if item.body}<p class="body">{item.body}</p>{/if}
                 <p class="meta">{item.kind} · {when(item.created_at)}</p>
-                {#if item.action}
+                {#if item.action?.fix}
+                  <button class="button small" disabled={busy} onclick={() => runFix(item)}>{item.action.label}</button>
+                {:else if item.action?.url}
                   <a href={item.action.url} target="_blank" rel="noreferrer">{item.action.label}</a>
                 {/if}
               </div>

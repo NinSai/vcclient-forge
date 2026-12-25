@@ -48,6 +48,10 @@ class RestAPIDomain:
         self.router.add_api_route("/api/domain/latency-budget", self.get_latency_budget, methods=["GET"])
         self.router.add_api_route("/api/domain/autotune", self.post_autotune, methods=["POST"])
         self.router.add_api_route("/api/domain/calibration", self.post_calibration, methods=["POST"])
+        self.router.add_api_route("/api/domain/adaptive-chunk", self.get_adaptive_chunk, methods=["GET"])
+        self.router.add_api_route("/api/domain/adaptive-chunk/apply", self.post_adaptive_chunk_apply, methods=["POST"])
+        self.router.add_api_route("/api/domain/adaptive-chunk/manual", self.post_adaptive_chunk_manual, methods=["POST"])
+        self.router.add_api_route("/api/domain/error-fix", self.post_error_fix, methods=["POST"])
         _register_phase3(self.router)
         _register_phase4(self.router)
         _register_voice_models(self.router)
@@ -55,6 +59,37 @@ class RestAPIDomain:
             refresh_hotkeys()
         except Exception:  # hotkeys must never block server startup
             pass
+
+    def get_adaptive_chunk(self) -> dict:
+        from vcclient.voice_changer.session_manager.session_manager import adaptive_chunk_status
+
+        return adaptive_chunk_status()
+
+    def post_adaptive_chunk_apply(self) -> dict:
+        """Apply pending adaptive chunk step by restarting the session."""
+        from vcclient.voice_changer.session_manager import get_session_state
+        from vcclient.voice_changer.session_manager.session_manager import consume_adaptive_chunk_pending
+
+        pending = consume_adaptive_chunk_pending()
+        if not pending:
+            return {"applied": False, "reason": "no pending adjustment"}
+        state, _etag = get_session_state()
+        if state.snapshot is None or state.status != "running":
+            return {"applied": False, "reason": "session not running", "pending": pending}
+        snapshot = state.snapshot.model_copy(update={"chunk_sec": pending["chunk_sec"]})
+        result = apply_snapshot(snapshot)
+        return {"applied": True, "chunk_sec": pending["chunk_sec"], "reason": pending["reason"], **result}
+
+    def post_adaptive_chunk_manual(self) -> dict:
+        from vcclient.voice_changer.session_manager.session_manager import adaptive_chunk_status, note_manual_chunk_change
+
+        note_manual_chunk_change()
+        return adaptive_chunk_status()
+
+    def post_error_fix(self, payload: dict) -> dict:
+        from vcclient.domain.error_fixes import classify_error
+
+        return {"fix": classify_error(payload.get("code"), payload.get("message"))}
 
     def get_latency_budget(self) -> LatencyBudget:
         chunk, extra, effects_ms = _current_chunk_extra()
@@ -375,6 +410,9 @@ def test_obs() -> dict:
         )
         return {"ok": True, "results": results}
     except _obs.ObsError as exc:
+        from vcclient.domain.error_fixes import notify_error
+
+        notify_error("OBS disconnected", f"OBS connection failed: {exc}", code="obs_disconnected")
         return {"ok": False, "error": str(exc)}
 
 

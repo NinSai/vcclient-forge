@@ -83,12 +83,20 @@ def _clean_meta(meta: dict[str, Any] | None) -> dict[str, Any]:
     return clean
 
 
-def _clean_action(action: dict[str, Any] | None) -> dict[str, str] | None:
+def _clean_action(action: dict[str, Any] | None) -> dict[str, Any] | None:
     if not isinstance(action, dict):
         return None
     label = str(action.get("label") or "").strip()[:80]
+    if not label:
+        return None
+    fix = action.get("fix")
+    if isinstance(fix, dict) and fix.get("id"):
+        clean_fix = {k: str(fix[k])[:200] for k in ("id", "label", "panel", "endpoint", "method") if fix.get(k)}
+        if clean_fix.get("endpoint") and not clean_fix["endpoint"].startswith("/api/"):
+            clean_fix.pop("endpoint", None)
+        return {"label": label, "fix": clean_fix}
     url = str(action.get("url") or "").strip()[:1000]
-    if not label or not (url.startswith("https://") or url.startswith("http://")):
+    if not (url.startswith("https://") or url.startswith("http://")):
         return None
     return {"label": label, "url": url}
 
