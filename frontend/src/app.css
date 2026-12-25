@@ -271,10 +271,10 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; a
 /* Wide windows: transport/meters become a horizontal strip on top and the
    panel grid takes the full width (2-3 columns), so no side gutter is
    left empty while panels stack downward. */
-@media (min-width: 1200px) {
+@media (min-width: 900px) {
   .conversion-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .monitor-column { position: static; display: grid; grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); gap: 28px; align-items: start; }
-  .controls-column { grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
+  .controls-column { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
 }
 
 @media (max-width: 760px) {

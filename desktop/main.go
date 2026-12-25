@@ -169,7 +169,7 @@ func main() {
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                 "main",
 		Title:                "VCClient Forge",
-		Width:                1000,
+		Width:                1280,
 		Height:               800,
 		MinWidth:             360,
 		MinHeight:            480,

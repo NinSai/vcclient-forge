@@ -173,3 +173,24 @@ def test_router_state_plugins_and_settings():
     assert client.post("/api/domain/vst/load", json={"plugin_path": "  "}).status_code == 422
     # Leave shared state default-off.
     client.post("/api/domain/vst/unload")
+
+
+def test_load_candidates_bundle_inner_binary(tmp_path):
+    from vcclient.domain.vst_worker import _load_candidates
+
+    bundle = tmp_path / "CHOWTapeModel.vst3"
+    inner = bundle / "Contents" / "x86_64-win" / "CHOWTapeModel.vst3"
+    inner.parent.mkdir(parents=True)
+    inner.write_bytes(b"MZ")
+    cands = _load_candidates(str(bundle))
+    assert cands[0] == (str(bundle), None)
+    assert (str(inner), None) in cands
+    assert (str(inner), "CHOWTapeModel") in cands
+
+
+def test_load_candidates_single_file(tmp_path):
+    from vcclient.domain.vst_worker import _load_candidates
+
+    single = tmp_path / "Solo.vst3"
+    single.write_bytes(b"MZ")
+    assert _load_candidates(str(single)) == [(str(single), None), (str(single), "Solo")]

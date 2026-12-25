@@ -81,7 +81,52 @@ def _load(path: str):
         return _FakeGain(mode)
     from pedalboard import load_plugin  # worker-only import, by design
 
-    return load_plugin(path)
+    errors = []
+    for candidate, plugin_name in _load_candidates(path):
+        try:
+            return load_plugin(candidate, plugin_name=plugin_name, initialization_timeout=20.0)
+        except Exception as exc:
+            errors.append(f"{candidate}: {type(exc).__name__}: {exc}")
+    raise ImportError("all load attempts failed -> " + " | ".join(errors))
+
+
+def _load_candidates(path: str) -> list[tuple[str, str | None]]:
+    """Paths to try, best first.
+
+    A .vst3 bundle is a directory whose real binary lives at
+    Contents/<arch>-win/<Name>.vst3 (Windows), Contents/<arch>-linux/
+    (Linux) or Contents/MacOS/ (macOS). Pedalboard/JUCE normally scans
+    the bundle directory, but in the frozen Windows build that scan
+    fails for every plugin ("unsupported plugin format or scan
+    failure"), so fall back to loading the inner binary directly, and
+    pass plugin_name for multi-plugin bundles. Single-file .vst3
+    plugins (a DLL with .vst3 extension) load as-is.
+    """
+    from pathlib import Path
+
+    bundle = Path(path)
+    stem = bundle.stem
+    candidates: list[tuple[str, str | None]] = [(path, None), (path, stem)]
+    if bundle.is_dir():
+        contents = bundle / "Contents"
+        inners: list[Path] = []
+        if contents.is_dir():
+            for arch_dir in sorted(contents.iterdir()):
+                if arch_dir.is_dir():
+                    inners.extend(sorted(arch_dir.glob("*.vst3")))
+                    inners.extend(sorted(arch_dir.glob("*.dll")))
+        # Prefer the binary matching the bundle name.
+        inners.sort(key=lambda p: (p.stem.lower() != stem.lower(), str(p).lower()))
+        for inner in inners:
+            candidates.append((str(inner), None))
+            candidates.append((str(inner), stem))
+    seen: set[tuple[str, str | None]] = set()
+    unique = []
+    for cand in candidates:
+        if cand not in seen:
+            seen.add(cand)
+            unique.append(cand)
+    return unique
 
 
 def main() -> None:
