@@ -4,8 +4,12 @@ from typing import Literal, TypeAlias
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from vcclient.domain.accent import AccentSettings
+from vcclient.domain.anonymizer import AnonymizerSettings
+from vcclient.domain.cleanup import CleanupSettings
 from vcclient.domain.core import LatencyBudget
 from vcclient.domain.effects import OutputEffectsSettings
+from vcclient.domain.morph import MorphSettings
 from vcclient.server.api_common import ApiErrorResponse
 
 from ..voice_changer_const import PitchEstimatorType, VoiceChangerInputMode
@@ -90,6 +94,10 @@ class SessionSnapshot(BaseModel):
     # None = inherit persisted user settings (resolved in put_session).
     output_effects: OutputEffectsSettings | None = None
     adaptive_quality: bool | None = None
+    cleanup: CleanupSettings | None = None
+    morph: MorphSettings | None = None
+    anonymizer: AnonymizerSettings | None = None
+    accent: AccentSettings | None = None
 
 
 class SessionState(BaseModel):

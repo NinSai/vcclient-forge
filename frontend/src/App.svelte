@@ -8,6 +8,7 @@
   import { provideUi, languages } from './lib/ui.svelte';
   import { provideCatalog } from './lib/catalog.svelte';
   import { provideSession } from './lib/session.svelte';
+  import { appearance } from './lib/theme.svelte';
   const ui = provideUi();
   const catalog = provideCatalog();
   const session = provideSession(catalog);
@@ -20,7 +21,6 @@
   $effect(() => {
     document.documentElement.lang = ui.language;
     document.documentElement.dir = ui.language === 'ar' ? 'rtl' : 'ltr';
-    document.documentElement.dataset.theme = ui.theme;
     ui.savePreferences();
   });
 </script>
@@ -32,8 +32,8 @@
       <select aria-label={ui.t('forge.language')} bind:value={ui.language}>
         {#each languages as [code, name]}<option value={code}>{name}</option>{/each}
       </select>
-      <button class="icon-button" aria-label={ui.t('forge.theme')} onclick={() => ui.theme = ui.theme === 'light' ? 'dark' : 'light'}>
-        {#if ui.theme === 'light'}<Moon size={20} />{:else}<Sun size={20} />{/if}
+      <button class="icon-button" aria-label={ui.t('forge.theme')} onclick={() => appearance.toggleTheme()}>
+        {#if appearance.resolvedTheme === 'light'}<Moon size={20} />{:else}<Sun size={20} />{/if}
       </button>
     </div>
   </header>

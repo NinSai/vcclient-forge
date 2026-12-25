@@ -714,7 +714,31 @@ export class NativeSession {
 
   selectModel(id: string) {
     if (!this.canConfigure || !this.catalog.models.some(model => model.id === id && model.status === 'ready')) return;
-    if (id !== this.currentModelId) this.edit({ currentModelId: id }, true);
+    if (id !== this.currentModelId) {
+      this.edit({ currentModelId: id }, true);
+      void this.applyVoiceMemoryEffects(id);
+    }
+  }
+
+  // Per-voice memory: pitch/formant/index already persist per model; the
+  // remembered output effects are applied on switch when present.
+  private async applyVoiceMemoryEffects(id: string) {
+    try {
+      const res = await fetch(`/api/domain/voice-memory/${encodeURIComponent(id)}/apply`);
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (!payload?.has_memory || !payload.output_effects) return;
+      const get = await fetch('/api/settings');
+      if (!get.ok) return;
+      const etag = get.headers.get('etag');
+      const data = await get.json();
+      data.output_effects = payload.output_effects;
+      await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', ...(etag ? { 'if-match': etag } : {}) },
+        body: JSON.stringify(data),
+      });
+    } catch { /* voice memory is best-effort, never block switching */ }
   }
 
   selectComputeDevice(id: number) {

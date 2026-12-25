@@ -1,5 +1,6 @@
 <script lang="ts">
   import RangeField from './RangeField.svelte';
+  import HelpTip from './HelpTip.svelte';
   import PendingIndicator from './PendingIndicator.svelte';
   import { useUi } from '../lib/ui.svelte';
   import { useSession } from '../lib/session.svelte';
@@ -40,7 +41,7 @@
       aria-label={indexReason ? ui.t('forge.index_rate') : undefined}
       tabindex={indexReason ? 0 : undefined}
       aria-describedby={indexReason ? 'index-rate-reason' : undefined}>
-      <RangeField label={ui.t('forge.index_rate')} heading value={modelSettings?.indexRatio == null ? null : Math.round(modelSettings.indexRatio * 100)} max={100} step={1} unit="%"
+      <HelpTip tip="indexRatio" /><RangeField label={ui.t('forge.index_rate')} heading value={modelSettings?.indexRatio == null ? null : Math.round(modelSettings.indexRatio * 100)} max={100} step={1} unit="%"
         disabled={!session.canAdjustModel || !modelSettings?.hasIndex || boostMode}
         onchange={value => session.setModelValue('indexRatio', value / 100)} oncommit={() => session.flush()} />
       {#if indexReason}<span id="index-rate-reason" class="start-tooltip" role="tooltip">{ui.t(indexReason)}</span>{/if}
@@ -50,7 +51,7 @@
       aria-label={modelSettings && !modelSettings.supportsPitch ? ui.t('common.controls.pitch_adjust') : undefined}
       tabindex={modelSettings && !modelSettings.supportsPitch ? 0 : undefined}
       aria-describedby={modelSettings && !modelSettings.supportsPitch ? 'pitch-adjust-reason' : undefined}>
-      <RangeField label={ui.t('common.controls.pitch_adjust')} heading value={modelSettings?.pitch ?? null} min={-24} max={24} step={1}
+      <HelpTip tip="pitch" /><RangeField label={ui.t('common.controls.pitch_adjust')} heading value={modelSettings?.pitch ?? null} min={-24} max={24} step={1}
         disabled={!session.canAdjustModel || !modelSettings?.supportsPitch}
         onchange={value => session.setModelValue('pitch', value)} oncommit={() => session.flush()} />
       {#if modelSettings && !modelSettings.supportsPitch}<span id="pitch-adjust-reason" class="start-tooltip" role="tooltip">{ui.t('forge.pitch_unavailable')}</span>{/if}
@@ -60,7 +61,7 @@
       aria-label={formantReason ? ui.t('forge.formant_shift') : undefined}
       tabindex={formantReason ? 0 : undefined}
       aria-describedby={formantReason ? 'formant-shift-reason' : undefined}>
-      <RangeField label={ui.t('forge.formant_shift')} heading value={modelSettings?.formantShift ?? null} min={-3} max={3} step={0.1}
+      <HelpTip tip="formant" /><RangeField label={ui.t('forge.formant_shift')} heading value={modelSettings?.formantShift ?? null} min={-3} max={3} step={0.1}
         disabled={!session.canAdjustModel || !modelSettings?.supportsPitch || formantLocked}
         onchange={value => session.setModelValue('formantShift', value)} oncommit={() => session.flush()} />
       {#if formantReason}<span id="formant-shift-reason" class="start-tooltip" role="tooltip">{ui.t(formantReason)}</span>{/if}

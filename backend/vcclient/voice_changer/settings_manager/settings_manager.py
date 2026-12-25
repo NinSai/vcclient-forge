@@ -14,8 +14,14 @@ from vcclient.device import (
     get_device_catalog,
     reconcile_persisted_compute_device,
 )
+from vcclient.domain.accent import AccentSettings
+from vcclient.domain.anonymizer import AnonymizerSettings
+from vcclient.domain.cleanup import CleanupSettings
 from vcclient.domain.effects import OutputEffectsSettings
+from vcclient.domain.loopback import LoopbackHistoryEntry
+from vcclient.domain.morph import MorphSettings
 from vcclient.domain.scenes import HotkeyBinding, ModelMeta, ObsSettings, Scene
+from vcclient.domain.wizard_routing import RoutingState, WizardState
 from vcclient.server.api_common import DomainApiError, compute_etag, verify_if_match
 
 from .. import voice_changer_const
@@ -76,6 +82,13 @@ class UserSettings(BaseModel):
     device_recovery_enabled: bool = True  # opt-out: recover from device loss
     telemetry_enabled: bool = False  # opt-in, local aggregation only
     telemetry_endpoint: str | None = None  # unset = never sends anything
+    wizard: WizardState = Field(default_factory=WizardState)  # first-run wizard state
+    routing: RoutingState = Field(default_factory=RoutingState)  # per-app routing preset + undo
+    cleanup: CleanupSettings = Field(default_factory=CleanupSettings)
+    morph: MorphSettings = Field(default_factory=MorphSettings)
+    loopback_history: list[LoopbackHistoryEntry] = Field(default_factory=list)
+    anonymizer: AnonymizerSettings = Field(default_factory=AnonymizerSettings)
+    accent: AccentSettings = Field(default_factory=AccentSettings)
 
 
 def _validate_finite_range(name: str, value: float, low: float, high: float) -> None:

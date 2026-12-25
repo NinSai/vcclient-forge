@@ -8,6 +8,10 @@ from pathlib import Path
 
 if __name__ == "__main__":
     mp.freeze_support()
+    if "--vst-worker" in sys.argv:
+        from vcclient.domain.vst_worker import main as _vst_worker_main
+
+        raise SystemExit(_vst_worker_main())
 
 # Let OpenMP workers sleep between audio chunks. Set this before importing native runtimes.
 os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
@@ -223,6 +227,12 @@ def start_server(
 
     try:
         stop_app()
+        try:
+            from vcclient.server.vcserver_rest_api_transmit import shutdown_transmit_recovery
+
+            shutdown_transmit_recovery()
+        except Exception:
+            pass
         vcserver.stop()
         if (vc := VoiceChanger.peek_instance()) is not None:
             vc.stop_convert_chunk_bulk()

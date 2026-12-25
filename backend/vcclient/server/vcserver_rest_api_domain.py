@@ -187,6 +187,10 @@ def apply_scene(scene: Scene) -> dict:
 
 
 def _dispatch_hotkey(action: str) -> None:
+    from vcclient.server.vcserver_rest_api_cast import dispatch_cast_action
+
+    if dispatch_cast_action(action):
+        return
     settings, _etag = get_settings()
     if action.startswith("scene:"):
         scene = next((s for s in settings.scenes if s.id == action[6:]), None)
@@ -224,6 +228,9 @@ def refresh_hotkeys() -> dict:
     settings, _etag = get_settings()
     bindings = [(s.hotkey, f"scene:{s.id}") for s in settings.scenes if s.hotkey]
     bindings += [(b.hotkey, b.action) for b in settings.hotkey_bindings]
+    from vcclient.server.vcserver_rest_api_cast import cast_hotkey_bindings
+
+    bindings += cast_hotkey_bindings()
     return _hotkey_manager.apply(bindings)
 
 

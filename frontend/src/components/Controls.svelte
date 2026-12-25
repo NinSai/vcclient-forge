@@ -15,14 +15,16 @@
   import { computeDeviceLabel } from '../lib/compute-device';
   import { displayNumber } from '../lib/settings';
   import { onDestroy } from 'svelte';
-  import { AudioMeters, bufferHistoryDurationMs, levelMeterFraction, type BufferPoint } from '../lib/audio-meters.svelte';
+  import { AudioMeters, bufferHistoryDurationMs, type BufferPoint } from '../lib/audio-meters.svelte';
   import BufferChart from './BufferChart.svelte';
   import LazyPanel from './LazyPanel.svelte';
-  function accessibleLevel(value: number | undefined): string {
-    if (value === undefined) return '—';
-    if (value === 0) return '−∞ dBFS';
-    return `${(20 * Math.log10(value)).toFixed(1)} dBFS`;
-  }
+  import RecoveryBanner from './RecoveryBanner.svelte';
+  import WizardPanel from './WizardPanel.svelte';
+  import LevelMeters from './LevelMeters.svelte';
+  import HelpTip from './HelpTip.svelte';
+  import DropInstall from './DropInstall.svelte';
+  import UpdateBanner from './UpdateBanner.svelte';
+  import AppearancePanel from './AppearancePanel.svelte';
   const sectionNames = ['input', 'noise', 'volume', 'inference'] as const;
   type SectionName = typeof sectionNames[number];
   const storageKey = 'vcclient-forge.control-sections.v1';
@@ -150,11 +152,7 @@
       {#if session.statusError}<p class="catalog-message" role="status">{ui.t('forge.audio_status_error')}</p>{/if}
     </div>
     <section class="performance" aria-label={ui.t('common.advanced_settings_dialog.realtime_analysis_settings')}>
-      {#each [{ key: 'input_volume', value: settings?.inputMode === 'client' ? clientLevels?.input : meters.levels?.input }, { key: 'output_volume', value: settings?.inputMode === 'client' ? clientLevels?.output : meters.levels?.output }] as meter}
-        <div class="meter-label">{ui.t(`common.controls.${meter.key}`)}<span class="visually-hidden">{accessibleLevel(meter.value)}</span></div>
-        <div class="meter" aria-hidden="true"><span style:--empty={`${(1 - levelMeterFraction(meter.value ?? 0)) * 100}%`}></span></div>
-        <div class="meter-scale" aria-hidden="true"><span>−60</span><span>−40</span><span>−20</span><span>0 dBFS</span></div>
-      {/each}
+      <LevelMeters levels={settings?.inputMode === 'client' ? clientLevels : meters.levels} inputLabel={ui.t('common.controls.input_volume')} outputLabel={ui.t('common.controls.output_volume')} />
       {#if session.active && settings?.inputMode === 'server' && settings?.ioAnalysisEnabled === true && meters.status === 'unavailable'}<p class="muted">{ui.t('forge.meters_disconnected')}</p>{/if}
       <BufferChart input={meters.inputHistory} output={settings?.inputMode === 'client' ? clientOutputHistory : meters.outputHistory} chunkSeconds={modelSettings?.chunkSeconds ?? null} />
       <dl>
@@ -166,6 +164,16 @@
     </section>
   </aside>
   <section class="controls-column" aria-label={ui.t('common.controls.title')}>
+    <svelte:boundary><DropInstall />{#snippet failed()}<p role="alert">Drag-drop install failed to load.</p>{/snippet}</svelte:boundary>
+    <svelte:boundary><UpdateBanner />{#snippet failed()}<p role="alert">Update check failed to load.</p>{/snippet}</svelte:boundary>
+    <svelte:boundary>
+      <RecoveryBanner />
+      {#snippet failed()}<p role="alert">Recovery banner failed to load.</p>{/snippet}
+    </svelte:boundary>
+    <svelte:boundary>
+      <WizardPanel />
+      {#snippet failed()}<p role="alert">Setup wizard failed to load.</p>{/snippet}
+    </svelte:boundary>
     <SettingsStatus />
     <details class="control-group inference-section" open={sections.inference} ontoggle={event => saveSection('inference', event)}>
       <summary><Cpu size={17} />{ui.t('forge.inference_settings')}<span class="control-group-summary-value" title={computeDevice}>{computeDevice}</span></summary>
@@ -192,9 +200,9 @@
             tooltip={session.active === true ? ui.t('forge.client_processing_stopped') : undefined}
             onchange={value => session.clientAudio.setOption('autoGainControl', value)} />
         {/if}
-        <GainSlider label={ui.t('common.controls.input_volume')} value={settings?.inputMode === 'client' ? session.clientAudio.inputGain : settings?.inputGain ?? null}
+        <HelpTip tip="inputGain" /><GainSlider label={ui.t('common.controls.input_volume')} value={settings?.inputMode === 'client' ? session.clientAudio.inputGain : settings?.inputGain ?? null}
           disabled={!session.canAdjustGain || (settings?.inputMode === 'client' && session.clientAudio.autoGainControl)} onchange={value => session.setGain('inputGain', value)} oncommit={() => session.flush()} />
-        <GainSlider label={ui.t('common.controls.output_volume')} value={settings?.inputMode === 'client' ? session.clientAudio.outputGain : settings?.outputGain ?? null}
+        <HelpTip tip="outputGain" /><GainSlider label={ui.t('common.controls.output_volume')} value={settings?.inputMode === 'client' ? session.clientAudio.outputGain : settings?.outputGain ?? null}
           disabled={!session.canAdjustGain} onchange={value => session.setGain('outputGain', value)} oncommit={() => session.flush()} />
       </div>
     </details>
@@ -206,5 +214,25 @@
     <LazyPanel title={ui.t('forge.scenes_panel')} loader={() => import('./ScenesPanel.svelte')} />
     <LazyPanel title={ui.t('forge.phase4_panel')} loader={() => import('./Phase4Panel.svelte')} />
     <LazyPanel title={ui.t('forge.vm_panel')} loader={() => import('./VoiceModelsPanel.svelte')} />
+    <LazyPanel title="Per-app routing presets" loader={() => import('./RoutingPanel.svelte')} />
+    <LazyPanel title="Push-to-Talk / VAD" loader={() => import('./TransmitPanel.svelte')} />
+    <LazyPanel title="Cleanup + Morph" loader={() => import('./CleanupMorphPanel.svelte')} />
+    <LazyPanel title="Loopback latency" loader={() => import('./LoopbackPanel.svelte')} />
+    <LazyPanel title="Pitch match + per-voice memory" loader={() => import('./VoiceMemoryPanel.svelte')} />
+    <LazyPanel title="Scene triggers" loader={() => import('./SceneTriggersPanel.svelte')} />
+    <LazyPanel title="GPU / feedback guard" loader={() => import('./GpuMonitorPanel.svelte')} />
+    <LazyPanel title="Voice disguise" loader={() => import('./AnonymizerPanel.svelte')} />
+    <LazyPanel title="Backup / restore" loader={() => import('./BackupPanel.svelte')} />
+    <LazyPanel title="Performance profiles" loader={() => import('./PerfProfilesPanel.svelte')} />
+    <LazyPanel title="Multi-voice cast" loader={() => import('./CastPanel.svelte')} />
+    <LazyPanel title="Live translation voice" loader={() => import('./TranslationPanel.svelte')} />
+    <LazyPanel title="VST3 plugin" loader={() => import('./VstPanel.svelte')} />
+    <LazyPanel title="Accent flavor" loader={() => import('./AccentPanel.svelte')} />
+    <LazyPanel title="One-click stream setup" loader={() => import('./StreamSetupPanel.svelte')} />
+    <LazyPanel title="Diagnostics" loader={() => import('./DiagnosticsPanel.svelte')} />
+    <details class="control-group"><summary><AudioWaveform size={17} />Appearance</summary><div class="control-group-body"><AppearancePanel /></div></details>
+    <div class="control-group"><div class="control-group-body">
+      <button type="button" onclick={() => window.open(`${location.pathname}?view=mini`, 'vcclient-forge-mini', 'popup,width=360,height=560')}>Open mini overlay</button>
+    </div></div>
   </section>
 </div>

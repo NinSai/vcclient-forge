@@ -1,14 +1,20 @@
 :root {
   font-family: 'Segoe UI', 'Yu Gothic UI', Meiryo, sans-serif;
   color: #252a32;
-  background: #fafbfc;
+  background: var(--bg);
   font-synthesis: none;
+  accent-color: var(--accent);
+  --bg: #fafbfc;
   --surface: #fff;
   --surface-soft: #f4f6f8;
+  --surface-2: #e8edf2;
   --border: #dce1e7;
   --text: #252a32;
   --muted: #6b7480;
   --accent: #4077bb;
+  --accent-deep: #1d2f4e;
+  --success: #187548;
+  --warning: #896500;
   --start-icon: #187548;
   --danger: #b3261e;
   --record-armed-bg: #fff0ef;
@@ -25,13 +31,18 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
   color: #e0e5ed;
-  background: #11151c;
+  background: var(--bg);
+  --bg: #11151c;
   --surface: #1b212b;
   --surface-soft: #222a36;
+  --surface-2: #2b3340;
   --border: #36404e;
   --text: #e0e5ed;
   --muted: #a3adbb;
   --accent: #8fb9f0;
+  --accent-deep: #2a4a75;
+  --success: #7dd5a6;
+  --warning: #e6c258;
   --start-icon: #7dd5a6;
   --danger: #ffaaa3;
   --record-armed-bg: #4b292b;
@@ -46,7 +57,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
-body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(45deg, #4077bb 0% 1%, #1d2f4e 1% 4%, transparent 4% 93%, #4077bb 93% 96%, #1d2f4e 96%); }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(45deg, var(--accent) 0% 1%, var(--accent-deep) 1% 4%, transparent 4% 93%, var(--accent) 93% 96%, var(--accent-deep) 96%); }
+::selection { background: var(--accent-soft); }
 button, input, select, textarea { font: inherit; }
 button, select { touch-action: manipulation; }
 button { cursor: pointer; }
@@ -277,3 +289,45 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; a
   .dialog-header, .dialog-body, .dialog-footer { padding-inline: 16px; }
   .preview-notice { margin-inline: 16px; }
 }
+
+/* Compact mode (QOL 10): :root.compact is toggled by lib/theme.svelte.ts.
+   Essentials only — header, model cards + voice controls, transport and
+   meters — with tighter spacing. Secondary control-group panels (the
+   inference/input/volume/noise sections and every LazyPanel) and the
+   advanced actions are hidden; the group containing AppearancePanel is
+   exempt so compact can always be turned back off from where it was
+   turned on. Parent/other panels can also opt in/out per element with
+   .compact-hide (hidden in compact) and .compact-only (shown only in
+   compact). */
+:root:not(.compact) .compact-only { display: none !important; }
+:root.compact { font-size: 14px; }
+:root.compact .compact-hide,
+:root.compact .advanced-actions,
+:root.compact .selected-model-info,
+:root.compact .performance .buffer-chart,
+:root.compact .performance .buffer-legend,
+:root.compact .performance dl,
+:root.compact .performance > .button,
+:root.compact .controls-column > .control-group:not(:has(.appearance-panel)) { display: none !important; }
+:root.compact .app-shell { max-width: 780px; padding: 0 14px; }
+:root.compact .app-header { padding: 12px 0 8px; gap: 12px; }
+:root.compact h1 { font-size: 1.3rem; }
+:root.compact .panel { padding: 12px; }
+:root.compact .models-panel { margin-bottom: 10px; }
+:root.compact .section-heading { margin-bottom: 10px; }
+:root.compact .model-cards { gap: 8px; }
+:root.compact .model-card-wrapper { flex-basis: 96px; }
+:root.compact .model-card { flex-basis: 96px; gap: 5px; padding: 9px 6px 7px; }
+:root.compact .model-card.selected { padding: 8px 5px 6px; }
+:root.compact .model-card img { width: 64px; height: 64px; }
+:root.compact .selected-model-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+:root.compact .conversion-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+:root.compact .transport-row { margin-bottom: 10px; }
+:root.compact .meter { height: 10px; }
+:root.compact .meter-scale { margin-bottom: 6px; }
+:root.compact .button { min-height: 30px; padding: 5px 10px; }
+:root.compact summary { padding: 9px 12px; }
+:root.compact .control-group { margin-top: 8px; }
+:root.compact .control-group-body { padding: 4px 12px 10px; }
+:root.compact .range-field { padding: 4px 0; }
+:root.compact .advanced-actions { margin: 12px 0 16px; }

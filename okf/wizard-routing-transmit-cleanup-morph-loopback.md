@@ -1,0 +1,28 @@
+# Wizard, routing, transmit, cleanup, morph, loopback, recovery
+
+- First-run wizard (`domain/wizard_routing.py`, WizardPanel): skippable, re-runnable,
+  browser-mic level/test phrase, echo warning, first voice via Browse voices.
+- Per-app routing presets (Discord/OBS/VRChat/Generic): output to detected virtual
+  cable, monitor/chunk suggestions, apply/undo, restart_required when running.
+- Push-to-talk/VAD (`domain/transmit.py`): off/ptt/vad, GetAsyncKeyState polling on
+  Windows + UI hold button, fail-open watchdog, never stuck muted.
+- Enhanced cleanup (`domain/cleanup.py`): NumPy spectral denoise + de-reverb tail
+  suppression (not DeepFilterNet), bypass bit-identical, latency declared.
+- Voice morphing (`domain/morph.py`): dual-conversion crossfade, ~2x compute,
+  WebGPU/same-model/SR-mismatch blocked, mix slider live, model B change = restart.
+- Loopback latency (`domain/loopback.py`): chirp/click probe + cross-correlation,
+  honest failure statuses, history vs LatencyBudget.
+- Crash/session recovery (`domain/recovery_session.py`): continuous snapshot,
+  clean-exit marker, one-click restore offer after unclean shutdown.
+
+## Batch 2-4 additions
+- Pitch match + per-voice memory, mini overlay (?view=mini), GPU/VRAM monitor +
+  fallback, feedback guard, scheduled/app-triggered scenes.
+- Multi-voice cast, backup/restore (no OBS password/weights), performance
+  profiles, voice disguise (not guaranteed anonymity).
+- Live translation voice: sentence push-to-talk via OpenAI (user key in settings
+  only), transcript/translation/TTS playback; RVC routing unavailable (bulk queue
+  bound to live session), Gemini/local are architecture-only.
+- Accent-flavor presets (not accent conversion), VST3 hosting via optional
+  pedalboard extra (GPLv3, not bundled by default; isolated worker, crash bypass),
+  one-click OBS stream setup (backup/preview/undo, own sources only).

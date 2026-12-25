@@ -7,7 +7,7 @@ import time
 import weakref
 from typing import Any
 
-from vcclient.device import DeviceConfig, get_device_catalog
+from vcclient.device import DeviceConfig, format_compute_device_key, get_device_catalog
 from vcclient.domain.core import AdaptivePolicy, compute_latency_budget, percentile
 from vcclient.exception import VCClientError
 from vcclient.logger import logger
@@ -122,7 +122,17 @@ def _build_state_locked() -> SessionState:
             extra_frame_sec=_active_snapshot.extra_frame_sec,
             processing_p50_ms=round(p50, 1) if p50 is not None else None,
             processing_p99_ms=round(p99, 1) if p99 is not None else None,
-            effects_ms=_active_snapshot.output_effects.declared_latency_ms,
+            effects_ms=_active_snapshot.output_effects.declared_latency_ms
+            + (
+                _active_snapshot.cleanup.declared_latency_ms(_input_sample_rate or 48000)
+                if _active_snapshot.cleanup
+                else 0.0
+            )
+            + (
+                _active_snapshot.anonymizer.declared_latency_ms(_input_sample_rate or 48000)
+                if _active_snapshot.anonymizer
+                else 0.0
+            ),
         )
         _adaptive_policy.enabled = _active_snapshot.adaptive_quality
         if _status == "running":
@@ -410,6 +420,7 @@ def _build_pipeline_cache_key(
         bool(snapshot.boost_mode),
         round(float(snapshot.formant_shift), 4) if (snapshot.boost_mode and slot_info.is_f0) else None,
         snapshot.pitch_estimator,
+        (snapshot.morph.model_b_id if snapshot.morph and snapshot.morph.enabled else None),
         device.id,
         device.canonical_id,
         device.provider,
@@ -491,12 +502,27 @@ def _run_startup(
             cached_pipeline.reset_buffers()
             pipeline = cached_pipeline
         else:
-            pipeline = PipelineManager.get_pipeline(
-                launch_slot,
-                device=snapshot.compute_device_id,
-                extra_frame_sec=snapshot.extra_frame_sec,
-                snapshot_getter=get_active_snapshot,
+            from vcclient.domain.gpu_monitor import attempt_with_fallback, get_gpu_monitor
+
+            pipeline, used_device, _decision = attempt_with_fallback(
+                lambda dev: PipelineManager.get_pipeline(
+                    launch_slot,
+                    device=dev.id,
+                    extra_frame_sec=snapshot.extra_frame_sec,
+                    snapshot_getter=get_active_snapshot,
+                ),
+                catalog[snapshot.compute_device_id],
+                catalog,
+                monitor=get_gpu_monitor(),
             )
+            if used_device.id != snapshot.compute_device_id:
+                snapshot = snapshot.model_copy(
+                    update={
+                        "compute_device_id": used_device.id,
+                        "compute_device_key": format_compute_device_key(used_device),
+                    }
+                )
+                pipeline_key = None
     except Exception as exc:
         logger.error("Session startup failed during pipeline creation: %s", exc, exc_info=True)
         with _lock:
@@ -514,11 +540,69 @@ def _run_startup(
                 _last_error = _error_from_exception(exc)
         return
 
+    # Voice morphing: build second pipeline (dual conversion) if enabled.
+    morph_pipeline = None
+    morph_error = None
+    if snapshot.morph is not None and snapshot.morph.enabled and snapshot.morph.model_b_id:
+        try:
+            from vcclient.domain.morph import MorphModelFacts, assess_morph
+
+            slot_b = get_slot_info_by_model_id(snapshot.morph.model_b_id)
+            if slot_b is None:
+                raise ValueError(f"Morph voice B model '{snapshot.morph.model_b_id}' not found")
+            provider = None
+            if 0 <= snapshot.compute_device_id < len(catalog):
+                provider = catalog[snapshot.compute_device_id].provider
+            plan = assess_morph(
+                MorphModelFacts(
+                    model_id=snapshot.model_id,
+                    output_sample_rate=pipeline.get_output_sample_rate(),
+                    is_f0=bool(slot_info.is_f0),
+                    embedder=str(slot_info.embedder),
+                ),
+                MorphModelFacts(
+                    model_id=snapshot.morph.model_b_id,
+                    output_sample_rate=int(slot_b.sample_rate),
+                    is_f0=bool(slot_b.is_f0),
+                    embedder=str(slot_b.embedder),
+                ),
+                provider=provider,
+                chunk_sec=snapshot.chunk_sec,
+            )
+            if not plan.feasible:
+                raise ValueError("; ".join(plan.blockers))
+            launch_b = slot_b.model_copy(
+                update={
+                    "chunk_sec": snapshot.chunk_sec,
+                    "pitch_estimator": snapshot.pitch_estimator,
+                    "input_pitch_shift": snapshot.input_pitch_shift,
+                    "pitch_shift": snapshot.pitch_shift,
+                    "index_ratio": snapshot.index_ratio,
+                    "formant_shift": snapshot.formant_shift,
+                    "boost_mode": snapshot.boost_mode,
+                }
+            )
+            morph_pipeline = PipelineManager.get_pipeline(
+                launch_b,
+                device=snapshot.compute_device_id,
+                extra_frame_sec=snapshot.extra_frame_sec,
+                snapshot_getter=get_active_snapshot,
+            )
+            if morph_pipeline.get_output_sample_rate() != pipeline.get_output_sample_rate():
+                morph_pipeline = None
+                raise ValueError("Morph voice output sample rates differ after load")
+        except Exception as exc:
+            morph_error = str(exc)
+            logger.warning("Morph disabled for this session: %s", exc)
+            morph_pipeline = None
+
     with _lock:
         if _generation != gen or _status != "starting":
             return
 
         vc = VoiceChanger.get_instance()
+        vc.morph_pipeline = morph_pipeline
+        vc.morph_error = morph_error
         native_started = False
         bulk_started = False
         try:
@@ -645,7 +729,14 @@ def put_session(
     global _status, _active_snapshot, _input_sample_rate, _output_sample_rate, _monitor_sample_rate
     global _last_error, _generation, _startup_thread
 
-    if snapshot.output_effects is None or snapshot.adaptive_quality is None:
+    if (
+        snapshot.output_effects is None
+        or snapshot.adaptive_quality is None
+        or snapshot.cleanup is None
+        or snapshot.morph is None
+        or snapshot.anonymizer is None
+        or snapshot.accent is None
+    ):
         from ..settings_manager import get_settings
 
         persisted, _etag = get_settings()
@@ -655,6 +746,10 @@ def put_session(
                 "adaptive_quality": (
                     snapshot.adaptive_quality if snapshot.adaptive_quality is not None else persisted.adaptive_quality
                 ),
+                "cleanup": snapshot.cleanup or persisted.cleanup,
+                "morph": snapshot.morph or persisted.morph,
+                "anonymizer": snapshot.anonymizer or persisted.anonymizer,
+                "accent": snapshot.accent or persisted.accent,
             }
         )
 
@@ -696,6 +791,13 @@ def put_session(
         conflicting = [
             field for field in LOCKED_SESSION_FIELDS if getattr(snapshot, field) != getattr(_active_snapshot, field)
         ]
+        _m_new, _m_old = snapshot.morph, _active_snapshot.morph
+        if (_m_new is None) != (_m_old is None) or (
+            _m_new is not None
+            and _m_old is not None
+            and (_m_new.enabled != _m_old.enabled or _m_new.model_b_id != _m_old.model_b_id)
+        ):
+            conflicting.append("morph")
         if _active_snapshot.boost_mode and not math.isclose(
             snapshot.formant_shift,
             _active_snapshot.formant_shift,

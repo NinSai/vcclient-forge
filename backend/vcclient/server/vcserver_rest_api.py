@@ -19,11 +19,26 @@ from vcclient.const import LOG_FILE, SERVER_IO_RECORDING_FILE_OUT
 from vcclient.logger import logger
 from vcclient.server.api_common import DomainApiError, DomainApiRoute, is_recording_active
 from vcclient.server.server_const import get_frontend_path
+from vcclient.server.vcserver_rest_api_accent import RestAPIAccent
+from vcclient.server.vcserver_rest_api_anonymizer import RestAPIAnonymizer
+from vcclient.server.vcserver_rest_api_audio import RestAPIAudio
+from vcclient.server.vcserver_rest_api_backup import RestAPIBackup
+from vcclient.server.vcserver_rest_api_cast import RestAPICast
 from vcclient.server.vcserver_rest_api_devices import RestAPIDevices
 from vcclient.server.vcserver_rest_api_domain import RestAPIDomain
+from vcclient.server.vcserver_rest_api_gpu import RestAPIGpu
 from vcclient.server.vcserver_rest_api_models import RestAPIModels
+from vcclient.server.vcserver_rest_api_perf import RestAPIPerf
+from vcclient.server.vcserver_rest_api_qol import RestAPIQol
 from vcclient.server.vcserver_rest_api_session import RestAPISession
 from vcclient.server.vcserver_rest_api_settings import RestAPISettings
+from vcclient.server.vcserver_rest_api_stream import RestAPIStream
+from vcclient.server.vcserver_rest_api_translation import RestAPITranslation
+from vcclient.server.vcserver_rest_api_transmit import RestAPITransmit
+from vcclient.server.vcserver_rest_api_triggers import RestAPISceneTriggers
+from vcclient.server.vcserver_rest_api_voice_memory import RestAPIVoiceMemory
+from vcclient.server.vcserver_rest_api_vst import RestAPIVst
+from vcclient.server.vcserver_rest_api_wizard import RestAPIWizard
 from vcclient.server.vcserver_websocket import WebSocketHub
 from vcclient.voice_changer.session_manager import set_websocket_hub
 
@@ -130,6 +145,21 @@ def _create_rest_api() -> FastAPI:
     rest_session = RestAPISession()
     app_fastapi.include_router(rest_session.router)
     app_fastapi.include_router(RestAPIDomain().router)
+    app_fastapi.include_router(RestAPIWizard().router)
+    app_fastapi.include_router(RestAPITransmit().router)
+    app_fastapi.include_router(RestAPIAudio().router)
+    app_fastapi.include_router(RestAPIVoiceMemory().router)
+    app_fastapi.include_router(RestAPISceneTriggers().router)
+    app_fastapi.include_router(RestAPIGpu().router)
+    app_fastapi.include_router(RestAPIAnonymizer().router)
+    app_fastapi.include_router(RestAPIBackup().router)
+    app_fastapi.include_router(RestAPIPerf().router)
+    app_fastapi.include_router(RestAPICast().router)
+    app_fastapi.include_router(RestAPITranslation().router)
+    app_fastapi.include_router(RestAPIVst().router)
+    app_fastapi.include_router(RestAPIAccent().router)
+    app_fastapi.include_router(RestAPIStream().router)
+    app_fastapi.include_router(RestAPIQol().router)
 
     domain_system_router = APIRouter(route_class=DomainApiRoute)
 

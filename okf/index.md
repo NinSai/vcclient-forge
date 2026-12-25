@@ -36,6 +36,7 @@ entries:
   - scenes-hotkeys-obs.md
   - engines-recovery-and-transfer.md
   - voice-models-browser.md
+  - wizard-routing-transmit-cleanup-morph-loopback.md
 ---
 
 # VCClient Forge Knowledge Base

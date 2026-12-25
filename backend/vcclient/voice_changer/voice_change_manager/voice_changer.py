@@ -8,7 +8,13 @@ import numpy as np
 import samplerate as sr
 from scipy.io import wavfile
 
+from vcclient.domain.accent import AccentFlavorProcessor
+from vcclient.domain.anonymizer import VoiceAnonymizer
+from vcclient.domain.cleanup import EnhancedCleanup
 from vcclient.domain.effects import OutputEffects
+from vcclient.domain.feedback_guard import apply_feedback_guard
+from vcclient.domain.morph import MorphMixer
+from vcclient.domain.transmit import apply_transmit_gate
 from vcclient.logger import logger
 from vcclient.process_priority import realtime_audio_thread
 
@@ -115,6 +121,13 @@ class VoiceChanger(EventEmitter):
         self._passthrough_gate_below_samples = 0
         self.waveform_rest = np.array([], dtype=np.float32)
         self.output_effects = OutputEffects()
+        self.enhanced_cleanup = EnhancedCleanup()
+        self.voice_anonymizer = VoiceAnonymizer()
+        self.accent_processor = AccentFlavorProcessor()
+        self.morph_pipeline = None
+        self.morph_crossfade_processor = CrossfadeProcessor()
+        self.morph_mixer = MorphMixer()
+        self.morph_error: str | None = None
         self.conversion_times_ms: list[float] = []
         self.convert_chunk_bulk_queue_in = Queue()
         self.convert_chunk_bulk_queue_out = Queue()
@@ -319,6 +332,10 @@ class VoiceChanger(EventEmitter):
         self.waveform_rest = np.empty(0, dtype=np.float32)
         self.rnnoise_processor.reset()
         self._rnnoise_active = False
+        if hasattr(self, "enhanced_cleanup"):
+            self.enhanced_cleanup.reset()
+        if hasattr(self, "morph_mixer"):
+            self.morph_mixer.reset()
         self.input_pitch_shifter.reset()
         self._input_pitch_active = False
         self._get_input_filter_processor().reset()
@@ -828,6 +845,12 @@ class VoiceChanger(EventEmitter):
             if hasattr(self, "rnnoise_processor"):
                 self.rnnoise_processor.reset()
 
+        cleanup_settings = getattr(snap, "cleanup", None) if snap is not None else None
+        if cleanup_settings is not None and cleanup_settings.active:
+            if not hasattr(self, "enhanced_cleanup"):
+                self.enhanced_cleanup = EnhancedCleanup()
+            float_waveform = self.enhanced_cleanup.process(float_waveform, input_sr, cleanup_settings)
+
         filtered_waveform = self._apply_input_filters(
             float_waveform,
             input_sample_rate=input_sr,
@@ -866,12 +889,23 @@ class VoiceChanger(EventEmitter):
             self._passthrough_gate_open = gate_open
             self._passthrough_gate_below_samples = below_samples
             gated_waveform = filtered_waveform if gate_open else np.zeros_like(filtered_waveform)
+            anonymizer_settings = getattr(snap, "anonymizer", None) if snap is not None else None
+            if anonymizer_settings is not None and anonymizer_settings.active:
+                if not hasattr(self, "voice_anonymizer"):
+                    self.voice_anonymizer = VoiceAnonymizer()
+                gated_waveform = self.voice_anonymizer.process(
+                    gated_waveform.astype(np.float32, copy=False), input_sr, anonymizer_settings
+                )
             passthrough_input = (
                 np.clip(gated_waveform * 32768.0, -32768.0, 32767.0).astype(np.int16)
                 if input_data_type == np.int16
                 else gated_waveform
             )
             waveform_out = self._exec_resample_pass_through_in_out(passthrough_input)
+            waveform_out = apply_transmit_gate(waveform_out, input_sr, input_samples=filtered_waveform)
+            waveform_out = apply_feedback_guard(
+                waveform_out, input_sr, input_samples=filtered_waveform, input_sample_rate=input_sr
+            )
             if self.vc_info.recording_start_flag is True:
                 self.output_record.append(
                     (waveform_out / 32768).copy() if input_data_type == np.int16 else waveform_out.copy()
@@ -925,6 +959,43 @@ class VoiceChanger(EventEmitter):
         else:
             crossfaded_waveform = converted_waveform
 
+        morph_settings = getattr(snap, "morph", None) if snap is not None else None
+        if morph_settings is not None and morph_settings.enabled and getattr(self, "morph_pipeline", None) is not None:
+            try:
+                converted_b = self.morph_pipeline.run(resampled_waveform, real_crossfade_sec=real_crossfade_sec)
+                if vc_needs_crossfade is True:
+                    converted_b = self.morph_crossfade_processor.apply(
+                        converted_b, output_size, crossfade_frame, 0, 1, sola_search_frame
+                    )
+                if not hasattr(self, "morph_mixer"):
+                    self.morph_mixer = MorphMixer()
+                a_norm = (
+                    crossfaded_waveform.astype(np.float32) / 32768.0
+                    if crossfaded_waveform.dtype == np.int16
+                    else crossfaded_waveform.astype(np.float32, copy=False)
+                )
+                b_norm = (
+                    converted_b.astype(np.float32) / 32768.0
+                    if converted_b.dtype == np.int16
+                    else converted_b.astype(np.float32, copy=False)
+                )
+                mixed = self.morph_mixer.process(
+                    a_norm,
+                    b_norm,
+                    morph_settings.mix,
+                    self.vc_info.vc_output_sample_rate,
+                    equal_power=morph_settings.equal_power,
+                )
+                crossfaded_waveform = (
+                    np.clip(mixed * 32768.0, -32768.0, 32767.0).astype(np.int16)
+                    if crossfaded_waveform.dtype == np.int16
+                    else mixed
+                )
+            except Exception as exc:  # morph must never kill conversion
+                self.morph_error = str(exc)
+                logger.warning("Morph conversion failed, continuing single voice: %s", exc)
+                self.morph_pipeline = None
+
         effects = getattr(snap, "output_effects", None) if snap is not None else None
         if effects is not None and effects.enabled:
             if not hasattr(self, "output_effects"):
@@ -940,6 +1011,70 @@ class VoiceChanger(EventEmitter):
                 if crossfaded_waveform.dtype == np.int16
                 else processed
             )
+        anonymizer_settings = getattr(snap, "anonymizer", None) if snap is not None else None
+        if anonymizer_settings is not None and anonymizer_settings.active:
+            if not hasattr(self, "voice_anonymizer"):
+                self.voice_anonymizer = VoiceAnonymizer()
+            normalized = (
+                crossfaded_waveform.astype(np.float32) / 32768.0
+                if crossfaded_waveform.dtype == np.int16
+                else crossfaded_waveform.astype(np.float32, copy=False)
+            )
+            processed = self.voice_anonymizer.process(
+                normalized, self.vc_info.vc_output_sample_rate, anonymizer_settings
+            )
+            crossfaded_waveform = (
+                np.clip(processed * 32768.0, -32768.0, 32767.0).astype(np.int16)
+                if crossfaded_waveform.dtype == np.int16
+                else processed
+            )
+        accent_settings = getattr(snap, "accent", None) if snap is not None else None
+        if accent_settings is not None and accent_settings.active:
+            if not hasattr(self, "accent_processor"):
+                self.accent_processor = AccentFlavorProcessor()
+            _norm = (
+                crossfaded_waveform.astype(np.float32) / 32768.0
+                if crossfaded_waveform.dtype == np.int16
+                else crossfaded_waveform.astype(np.float32, copy=False)
+            )
+            _proc = self.accent_processor.process(
+                _norm, self.vc_info.vc_output_sample_rate, accent_settings
+            )
+            crossfaded_waveform = (
+                np.clip(_proc * 32768.0, -32768.0, 32767.0).astype(np.int16)
+                if crossfaded_waveform.dtype == np.int16
+                else _proc
+            )
+        try:
+            from vcclient.server.vcserver_rest_api_vst import get_vst_host
+
+            _vst = get_vst_host()
+            if _vst.settings.enabled:
+                _norm = (
+                    crossfaded_waveform.astype(np.float32) / 32768.0
+                    if crossfaded_waveform.dtype == np.int16
+                    else crossfaded_waveform.astype(np.float32, copy=False)
+                )
+                _proc = _vst.process(_norm, self.vc_info.vc_output_sample_rate)
+                if _proc is not _norm:
+                    crossfaded_waveform = (
+                        np.clip(_proc * 32768.0, -32768.0, 32767.0).astype(np.int16)
+                        if crossfaded_waveform.dtype == np.int16
+                        else _proc
+                    )
+        except Exception:
+            pass  # VST hosting must never kill conversion
+        crossfaded_waveform = apply_transmit_gate(
+            crossfaded_waveform,
+            self.vc_info.vc_output_sample_rate,
+            input_samples=filtered_waveform,
+        )
+        crossfaded_waveform = apply_feedback_guard(
+            crossfaded_waveform,
+            self.vc_info.vc_output_sample_rate,
+            input_samples=filtered_waveform,
+            input_sample_rate=input_sr,
+        )
         resampled_waveform_out = self._exec_resample_out(crossfaded_waveform)
         if vc_output_bitdepth != input_data_type:
             if input_data_type == np.int16:

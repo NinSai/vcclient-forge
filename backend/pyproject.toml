@@ -32,6 +32,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Optional VST3 hosting via pedalboard (GPLv3; only for builds accepting GPL obligations)
+vst = ["pedalboard>=0.9.20,<0.10"]
 nvidia = [
     "onnxruntime-gpu>=1.27.0,<1.33.0; sys_platform == 'win32' or sys_platform == 'linux'",
     "nvidia-cublas>=13.0.0,<14; sys_platform == 'win32' or sys_platform == 'linux'",
