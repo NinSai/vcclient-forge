@@ -56,7 +56,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; }
+body { margin: 0; min-width: 320px; overflow-x: clip; }
 body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(45deg, var(--accent) 0% 1%, var(--accent-deep) 1% 4%, transparent 4% 93%, var(--accent) 93% 96%, var(--accent-deep) 96%); }
 ::selection { background: var(--accent-soft); }
 button, input, select, textarea { font: inherit; }
@@ -74,7 +74,7 @@ h1 span { font-weight: 400; color: var(--accent); }
 h2 { font-size: 1.1rem; font-weight: 650; }
 h3 { font-size: .94rem; font-weight: 600; }
 svg { flex-shrink: 0; }
-.app-shell { max-width: 1140px; margin: auto; padding: 0 30px; }
+.app-shell { width: 100%; max-width: 1920px; margin: auto; padding: 0 clamp(16px, 2.5vw, 40px); }
 .app-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 28px 0 23px; }
 .brand, .header-actions, .button-row, .transport-row, .tags, .section-heading, .range-label, .range-limits, .dialog-header, .model-heading { display: flex; align-items: center; gap: 10px; }
 .brand > svg { color: var(--accent); }
@@ -130,8 +130,17 @@ svg { flex-shrink: 0; }
 .selected-model-info, .selected-model-controls, .voice-settings { min-width: 0; }
 .voice-settings p.muted { font-size: .82rem; line-height: 1.55; margin: 8px 0; }
 .models-panel { margin-bottom: 20px; }
-.conversion-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 25px; }
+.conversion-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
 .controls-column, .monitor-column { min-width: 0; }
+.monitor-column { position: sticky; top: 16px; }
+/* Settings panels tile across the available width instead of stacking in
+   one narrow column. Banners/status span the full row; an opened panel
+   also spans the full row so its content is never cramped. */
+.controls-column { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 12px; align-items: start; }
+.controls-column > :not(.control-group) { grid-column: 1 / -1; min-width: 0; }
+.controls-column > :empty { display: none; }
+.controls-column > .control-group { margin: 0; min-width: 0; }
+.controls-column > details.control-group[open] { grid-column: 1 / -1; }
 .portrait { width: 100%; aspect-ratio: 1; border: 1px solid var(--border); background: var(--surface-soft); border-radius: 6px; display: grid; place-items: center; overflow: hidden; }
 .portrait img { width: 100%; height: 100%; object-fit: contain; opacity: .75; }
 .model-icon-preview { width: 100px; height: 100px; object-fit: contain; border-radius: 5px; border: 1px solid var(--border); }
@@ -259,7 +268,18 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; a
   to { translate: 100cqi; }
 }
 
+/* Wide windows: transport/meters become a horizontal strip on top and the
+   panel grid takes the full width (2-3 columns), so no side gutter is
+   left empty while panels stack downward. */
+@media (min-width: 1200px) {
+  .conversion-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .monitor-column { position: static; display: grid; grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .controls-column { grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
+}
+
 @media (max-width: 760px) {
+  .monitor-column { position: static; }
+  .controls-column { grid-template-columns: minmax(0, 1fr); }
   .app-shell { padding: 0 18px; }
   .app-header { flex-wrap: wrap; padding: 20px 0; gap: 12px; }
   .brand { gap: 7px; }
@@ -322,6 +342,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; a
 :root.compact .model-card img { width: 64px; height: 64px; }
 :root.compact .selected-model-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
 :root.compact .conversion-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+:root.compact .monitor-column { position: static; display: block; }
+:root.compact .controls-column { grid-template-columns: minmax(0, 1fr); }
 :root.compact .transport-row { margin-bottom: 10px; }
 :root.compact .meter { height: 10px; }
 :root.compact .meter-scale { margin-bottom: 6px; }
