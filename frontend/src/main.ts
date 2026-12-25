@@ -8,4 +8,6 @@ import { initAppearance } from './lib/theme.svelte';
 initAppearance();
 
 const view = new URLSearchParams(location.search).get('view');
-mount(view === 'log' ? LogWindow : view === 'mini' ? MiniPanel : App, { target: document.getElementById('app')! });
+const target = document.getElementById('app')!;
+target.replaceChildren(); // drop the inline splash from index.html
+mount(view === 'log' ? LogWindow : view === 'mini' ? MiniPanel : App, { target });

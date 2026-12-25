@@ -126,6 +126,10 @@ export async function mockSession(page: Page, options: { expandSections?: boolea
     const request = route.request();
     const path = new URL(request.url()).pathname;
 
+    if (path === '/api/domain/startup') {
+      return route.fulfill({ json: { ready: true, active: false, stage: null, label: 'Ready', error: null, elapsed_ms: 0, progress: 1, stages: [] } });
+    }
+
     const iconMatch = path.match(/^\/api\/models\/([^/]+)\/icon$/);
     if (iconMatch) {
       const id = decodeURIComponent(iconMatch[1]);

@@ -4,6 +4,7 @@
   import Models from './components/Models.svelte';
   import Controls from './components/Controls.svelte';
   import Advanced from './components/Advanced.svelte';
+  import StartupSplash from './components/StartupSplash.svelte';
   import ConfigurationStatus from './components/ConfigurationStatus.svelte';
   import { provideUi, languages } from './lib/ui.svelte';
   import { provideCatalog } from './lib/catalog.svelte';
@@ -13,10 +14,12 @@
   const catalog = provideCatalog();
   const session = provideSession(catalog);
 
-  onMount(() => {
+  let backendReady = $state(false);
+  onMount(() => () => session.dispose());
+  const onBackendReady = () => {
+    backendReady = true;
     void session.mount();
-    return () => session.dispose();
-  });
+  };
 
   $effect(() => {
     document.documentElement.lang = ui.language;
@@ -25,6 +28,7 @@
   });
 </script>
 
+{#if !backendReady}<StartupSplash onready={onBackendReady} />{/if}
 <div class="app-shell">
   <header class="app-header">
     <div class="brand"><AudioLines size={29} /><h1>VCClient <span>Forge</span></h1></div>

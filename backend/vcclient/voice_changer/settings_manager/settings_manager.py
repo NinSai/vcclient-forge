@@ -265,6 +265,11 @@ def update_settings(
             new_settings.compute_device_key,
             new_settings.default_chunk_sec,
         )
+        if new_settings.model_id and new_settings.model_id != current.model_id:
+            # Model select: stamp last-used for the storage manager (never raises).
+            from vcclient.domain.storage import record_last_used
+
+            record_last_used(new_settings.model_id)
         return new_settings, compute_etag(new_settings.model_dump())
 
 

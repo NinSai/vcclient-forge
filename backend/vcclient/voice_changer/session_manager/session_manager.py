@@ -9,6 +9,12 @@ from typing import Any
 
 from vcclient.device import DeviceConfig, format_compute_device_key, get_device_catalog
 from vcclient.domain.core import AdaptivePolicy, compute_latency_budget, percentile
+from vcclient.domain.model_warmup import (
+    WarmupStatus,
+    assess_warmup_memory,
+    estimate_warmup_bytes,
+    get_warmup_audio_settings,
+)
 from vcclient.exception import VCClientError
 from vcclient.logger import logger
 from vcclient.server.api_common import (
@@ -58,6 +64,14 @@ _startup_thread: threading.Thread | None = None
 _ws_hub: Any = None
 _pipeline_cache_key: tuple[Any, ...] | None = None
 _pipeline_cache_ref: weakref.ref[VCPipeline] | None = None
+# Model warm-up (feature 3): a pipeline built ahead of Start, parked in the
+# cache above so _run_startup reuses it. Strong ref keeps ORT sessions (and
+# their VRAM) resident while idle; only one is ever retained.
+_warm_status = WarmupStatus()
+_warm_generation: int = 0
+_warm_thread: threading.Thread | None = None
+_warm_pipeline: VCPipeline | None = None
+_warm_key: tuple[Any, ...] | None = None
 _adaptive_policy = AdaptivePolicy()
 _adaptive_event: dict | None = None
 
@@ -455,6 +469,311 @@ def _clear_pipeline_cache_locked() -> None:
     _pipeline_cache_ref = None
 
 
+def _drop_warm_pipeline_locked() -> bool:
+    """Release the retained warm pipeline. Returns True if a WebGPU pipeline
+    was dropped (caller should gc.collect() outside the lock)."""
+    global _warm_pipeline, _warm_key
+    pipeline, _warm_pipeline, _warm_key = _warm_pipeline, None, None
+    if pipeline is None:
+        return False
+    vc = VoiceChanger.peek_instance()
+    if vc is not None and vc.vc_pipeline is pipeline and _status == "stopped":
+        vc.vc_pipeline = None
+        _clear_pipeline_cache_locked()
+    return getattr(getattr(pipeline, "device", None), "provider", None) == "webgpu"
+
+
+def get_warmup_status() -> WarmupStatus:
+    """Current warm-up state (cold/warming/ready/skipped/error/disabled)."""
+    with _lock:
+        status = _warm_status.model_copy(update={"settings": get_warmup_audio_settings()})
+        if status.state == "ready" and _status == "stopped":
+            vc = VoiceChanger.peek_instance()
+            if _warm_pipeline is None or vc is None or vc.vc_pipeline is not _warm_pipeline:
+                # Pipeline was replaced/cleared by another path; don't lie.
+                status = status.model_copy(update={"state": "cold", "message": "Model is not warmed up."})
+        return status
+
+
+def cancel_model_warmup(reason: str = "Warm-up cancelled.") -> WarmupStatus:
+    """Cancel in-flight warm-up and release any retained warm pipeline.
+
+    Cooperative: an ONNX load already in progress finishes in the
+    background and is then discarded (ORT session creation cannot be
+    interrupted). Never disturbs a starting/running session's pipeline.
+    """
+    global _warm_generation, _warm_status
+    with _lock:
+        _warm_generation += 1
+        collect = _drop_warm_pipeline_locked() if _status == "stopped" else False
+        if _warm_status.state in ("warming", "ready"):
+            _warm_status = WarmupStatus(state="cold", message=reason)
+    if collect:
+        gc.collect()
+    return get_warmup_status()
+
+
+def _file_size(path: Any) -> int:
+    try:
+        return int(path.stat().st_size) if path is not None else 0
+    except OSError, AttributeError:
+        return 0
+
+
+def request_model_warmup(
+    model_id: str | None = None,
+    compute_device_id: int | None = None,
+) -> WarmupStatus:
+    """Warm the selected model in the background; never blocks the caller.
+
+    Defaults resolve from persisted settings (selected model / compute
+    device / extra frame) and the model's stored chunk/pitch/boost params,
+    matching what Start will request, so the parked pipeline's cache key
+    hits in ``_run_startup``. A new request supersedes (cancels) any
+    in-flight or retained warm-up for a different model/device.
+    """
+    global _warm_generation, _warm_status, _warm_thread, _warm_pipeline, _warm_key
+    settings = get_warmup_audio_settings()
+    if not settings.model_warmup_enabled:
+        with _lock:
+            _warm_generation += 1
+            collect = _drop_warm_pipeline_locked() if _status == "stopped" else False
+            _warm_status = WarmupStatus(state="disabled", message="Model warm-up is turned off.")
+        if collect:
+            gc.collect()
+        return get_warmup_status()
+
+    from ..settings_manager import get_settings
+
+    persisted, _etag = get_settings()
+    model_id = model_id or persisted.model_id
+    if not model_id:
+        with _lock:
+            _warm_status = WarmupStatus(state="cold", message="No model is selected yet.")
+        return get_warmup_status()
+    slot_info = get_slot_info_by_model_id(model_id)
+    if slot_info is None or getattr(slot_info, "voice_changer_type", None) != "RVC":
+        with _lock:
+            _warm_status = WarmupStatus(
+                state="skipped", model_id=model_id, message="Selected model cannot be warmed up."
+            )
+        return get_warmup_status()
+    catalog = get_device_catalog()
+    device_id = persisted.compute_device_id if compute_device_id is None else compute_device_id
+    if not (0 <= device_id < len(catalog)):
+        with _lock:
+            _warm_status = WarmupStatus(
+                state="error", model_id=model_id, message=f"Compute device {device_id} does not exist."
+            )
+        return get_warmup_status()
+
+    snapshot = SessionSnapshot(
+        model_id=model_id,
+        chunk_sec=slot_info.chunk_sec,
+        pitch_estimator=slot_info.pitch_estimator,
+        extra_frame_sec=persisted.extra_frame_sec,
+        boost_mode=slot_info.boost_mode,
+        formant_shift=slot_info.formant_shift,
+        compute_device_id=device_id,
+        morph=persisted.morph,
+    )
+    key = _build_pipeline_cache_key(snapshot, slot_info, catalog[device_id])
+    estimated = estimate_warmup_bytes(_file_size(slot_info.model_file), _file_size(slot_info.index_file))
+
+    collect = False
+    with _lock:
+        if _status in ("starting", "running"):
+            active = _active_snapshot.model_id if _active_snapshot is not None else None
+            return WarmupStatus(
+                state="ready" if active == model_id else "skipped",
+                model_id=model_id,
+                compute_device_id=device_id,
+                message="Session is running; its model is already loaded."
+                if active == model_id
+                else "Session is active; warm-up will resume after it stops.",
+                settings=settings,
+            )
+        if _warm_key == key and _warm_status.state in ("warming", "ready"):
+            return get_warmup_status()
+        vc_existing = VoiceChanger.peek_instance()
+        if (
+            vc_existing is not None
+            and vc_existing.vc_pipeline is not None
+            and _pipeline_cache_key == key
+            and _pipeline_cache_ref is not None
+            and _pipeline_cache_ref() is vc_existing.vc_pipeline
+        ):
+            _warm_pipeline = vc_existing.vc_pipeline
+            _warm_key = key
+            _warm_status = WarmupStatus(
+                state="ready",
+                model_id=model_id,
+                compute_device_id=device_id,
+                message="Model is already loaded; Start will be instant.",
+                estimated_bytes=estimated,
+            )
+            return get_warmup_status()
+        # Supersede any previous warm-up (model/device switch cancels it).
+        _warm_generation += 1
+        gen = _warm_generation
+        collect = _drop_warm_pipeline_locked()
+        _warm_key = key
+        _warm_status = WarmupStatus(
+            state="warming",
+            model_id=model_id,
+            compute_device_id=device_id,
+            message="Loading model in the background…",
+            estimated_bytes=estimated,
+        )
+        worker = threading.Thread(
+            target=_run_warmup,
+            args=(gen, snapshot, slot_info, key, estimated),
+            daemon=True,
+            name=f"model-warmup-{gen}",
+        )
+        _warm_thread = worker
+    if collect:
+        gc.collect()
+    worker.start()
+    return get_warmup_status()
+
+
+def _run_warmup(
+    gen: int,
+    snapshot: SessionSnapshot,
+    slot_info: RVCSlotInfo,
+    key: tuple[Any, ...],
+    estimated: int,
+) -> None:
+    global _warm_status, _warm_pipeline, _pipeline_cache_key, _pipeline_cache_ref
+    started = time.monotonic()
+    settings = get_warmup_audio_settings()
+
+    # VRAM guard, inside the worker so the request/UI never waits on probes.
+    warning: str | None = None
+    free_bytes: int | None = None
+    total_bytes: int | None = None
+    try:
+        from vcclient.domain.gpu_monitor import get_gpu_monitor
+
+        monitor_snapshot = get_gpu_monitor().snapshot(get_device_catalog(), active_device_id=snapshot.compute_device_id)
+        usage = next((d for d in monitor_snapshot.devices if d.device_id == snapshot.compute_device_id), None)
+        if usage is not None:
+            free_bytes, total_bytes = usage.free_bytes, usage.total_bytes
+    except Exception as exc:  # guard must never break warm-up outright
+        logger.debug("Warm-up VRAM probe failed: %s", exc)
+        warning = "VRAM check unavailable; warm-up proceeded without it."
+    allowed, guard_warning = assess_warmup_memory(
+        estimated_bytes=estimated,
+        free_bytes=free_bytes,
+        total_bytes=total_bytes,
+        reserve_bytes=settings.vram_reserve_bytes,
+    )
+    warning = guard_warning or warning
+    if not allowed:
+        with _lock:
+            if _warm_generation == gen:
+                _warm_status = WarmupStatus(
+                    state="skipped",
+                    model_id=snapshot.model_id,
+                    compute_device_id=snapshot.compute_device_id,
+                    message="Warm-up skipped to protect free GPU memory.",
+                    warning=warning,
+                    estimated_bytes=estimated,
+                    free_bytes=free_bytes,
+                    total_bytes=total_bytes,
+                )
+        logger.info("Model warm-up skipped for '%s': %s", snapshot.model_id, warning)
+        return
+
+    launch_slot = slot_info.model_copy(
+        update={
+            "chunk_sec": snapshot.chunk_sec,
+            "pitch_estimator": snapshot.pitch_estimator,
+            "input_pitch_shift": snapshot.input_pitch_shift,
+            "pitch_shift": snapshot.pitch_shift,
+            "index_ratio": snapshot.index_ratio,
+            "formant_shift": snapshot.formant_shift,
+            "boost_mode": snapshot.boost_mode,
+        }
+    )
+    try:
+        # No device fallback here: a fallback pipeline would not match the
+        # Start cache key. Start itself keeps its fallback behaviour.
+        pipeline = PipelineManager.get_pipeline(
+            launch_slot,
+            device=snapshot.compute_device_id,
+            extra_frame_sec=snapshot.extra_frame_sec,
+            snapshot_getter=get_active_snapshot,
+        )
+    except Exception as exc:
+        logger.warning("Model warm-up failed for '%s': %s", snapshot.model_id, exc)
+        with _lock:
+            if _warm_generation == gen:
+                _warm_status = WarmupStatus(
+                    state="error",
+                    model_id=snapshot.model_id,
+                    compute_device_id=snapshot.compute_device_id,
+                    message="Warm-up failed; Start will load the model normally.",
+                    warning=str(exc) or type(exc).__name__,
+                    estimated_bytes=estimated,
+                    free_bytes=free_bytes,
+                    total_bytes=total_bytes,
+                )
+        return
+
+    collect = False
+    with _lock:
+        if _warm_generation != gen or _status == "running":
+            logger.info("Discarding superseded warm-up pipeline for '%s'.", snapshot.model_id)
+            collect = getattr(getattr(pipeline, "device", None), "provider", None) == "webgpu"
+        else:
+            vc = VoiceChanger.get_instance()
+            if vc.vc_pipeline is not None and vc.vc_pipeline is not pipeline and _status == "stopped":
+                collect = getattr(getattr(vc.vc_pipeline, "device", None), "provider", None) == "webgpu"
+            vc.vc_pipeline = pipeline
+            _warm_pipeline = pipeline
+            _pipeline_cache_key = key
+            _pipeline_cache_ref = weakref.ref(pipeline)
+            _warm_status = WarmupStatus(
+                state="ready",
+                model_id=snapshot.model_id,
+                compute_device_id=snapshot.compute_device_id,
+                message="Model is loaded; Start will be instant.",
+                warning=warning,
+                estimated_bytes=estimated,
+                free_bytes=free_bytes,
+                total_bytes=total_bytes,
+                duration_ms=round((time.monotonic() - started) * 1000.0, 1),
+            )
+            logger.info(
+                "Model '%s' warmed up on compute device %s in %.0f ms.",
+                snapshot.model_id,
+                snapshot.compute_device_id,
+                _warm_status.duration_ms or 0.0,
+            )
+    if collect:
+        gc.collect()
+
+
+def _await_warmup_for_startup(pipeline_key: tuple[Any, ...] | None) -> None:
+    """Reconcile warm-up with a starting session (called off the lock).
+
+    Same key: wait for the in-flight load so Start reuses it instead of
+    building a second pipeline. Different key: cancel (discard on finish).
+    """
+    global _warm_generation, _warm_status
+    with _lock:
+        thread, warm_key = _warm_thread, _warm_key
+        if thread is None or not thread.is_alive() or _warm_status.state != "warming":
+            return
+        if warm_key != pipeline_key:
+            _warm_generation += 1
+            _warm_status = WarmupStatus(state="cold", message="Warm-up cancelled by session start.")
+            return
+    thread.join(timeout=180.0)
+
+
 def _run_startup(
     gen: int,
     snapshot: SessionSnapshot,
@@ -465,7 +784,7 @@ def _run_startup(
     input_channels: int | None,
 ) -> None:
     global _status, _active_snapshot, _input_sample_rate, _output_sample_rate, _monitor_sample_rate, _last_error
-    global _pipeline_cache_key, _pipeline_cache_ref
+    global _pipeline_cache_key, _pipeline_cache_ref, _warm_pipeline, _warm_key, _warm_status
 
     launch_slot = slot_info.model_copy(
         update={
@@ -483,6 +802,10 @@ def _run_startup(
     pipeline_key: tuple[Any, ...] | None = None
     if 0 <= snapshot.compute_device_id < len(catalog):
         pipeline_key = _build_pipeline_cache_key(snapshot, slot_info, catalog[snapshot.compute_device_id])
+
+    # Reuse an in-flight warm-up for this exact pipeline instead of loading
+    # a second copy; cancel a warm-up for anything else.
+    _await_warmup_for_startup(pipeline_key)
 
     cached_pipeline: VCPipeline | None = None
     release_webgpu_before_rebuild = False
@@ -672,6 +995,16 @@ def _run_startup(
 
         _pipeline_cache_key = pipeline_key
         _pipeline_cache_ref = weakref.ref(pipeline)
+        # Keep warm-up status truthful: this pipeline stays resident after
+        # Stop, so the next Start is instant too.
+        _warm_pipeline = pipeline
+        _warm_key = pipeline_key
+        _warm_status = WarmupStatus(
+            state="ready",
+            model_id=snapshot.model_id,
+            compute_device_id=snapshot.compute_device_id,
+            message="Model is loaded; Start will be instant.",
+        )
 
         if snapshot.input_mode == "server":
             # The main audio loop reports readiness once all streams are open.
@@ -805,6 +1138,12 @@ def put_session(
             )
             _startup_thread = worker
             worker.start()
+            # Convert start: stamp last-used for the storage manager (never raises).
+            from vcclient.domain.storage import record_last_used
+
+            record_last_used(snapshot.model_id)
+            if snapshot.morph is not None and snapshot.morph.enabled:
+                record_last_used(snapshot.morph.model_b_id)
             return (state, etag, 202)
 
         assert _active_snapshot is not None
@@ -891,6 +1230,7 @@ def reset_session_state() -> None:
     global _last_error, _generation, _startup_thread
 
     thread: threading.Thread | None
+    cancel_model_warmup("Warm-up reset.")
     with _lock:
         _generation += 1
         thread = _startup_thread

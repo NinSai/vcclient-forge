@@ -3,9 +3,23 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy import signal
 
 from vcclient.logger import logger
+
+# scipy.signal costs ~1s to import; defer until filters are first prepared
+# (control plane) so backend startup / shell serving stay fast. Cached here
+# so the audio hot path only pays a global lookup.
+_signal = None
+
+
+def _get_signal():
+    global _signal
+    if _signal is None:
+        from scipy import signal
+
+        _signal = signal
+    return _signal
+
 
 _BUTTERWORTH_ORDER = 5
 _SECTIONS_PER_STAGE = (_BUTTERWORTH_ORDER + 1) // 2  # 3 biquad sections for 5th-order high/low
@@ -39,22 +53,24 @@ def _build_sos_filter_coeffs(
     sos_high: np.ndarray | None = None
     zi_high_unit: np.ndarray | None = None
     if 0.0 < high_hz < nyquist:
-        sos_h_f64 = signal.butter(N=_BUTTERWORTH_ORDER, Wn=high_hz, btype="high", fs=input_sample_rate, output="sos")
-        zi_h_f64 = signal.sosfilt_zi(sos_h_f64)
+        sos_h_f64 = _get_signal().butter(
+            N=_BUTTERWORTH_ORDER, Wn=high_hz, btype="high", fs=input_sample_rate, output="sos"
+        )
+        zi_h_f64 = _get_signal().sosfilt_zi(sos_h_f64)
         sos_high = np.ascontiguousarray(sos_h_f64, dtype=np.float32)
         zi_high_unit = np.ascontiguousarray(zi_h_f64, dtype=np.float32)
 
     sos_low: np.ndarray | None = None
     zi_low_unit: np.ndarray | None = None
     if 0.0 < clamped_low_hz < nyquist:
-        sos_l_f64 = signal.butter(
+        sos_l_f64 = _get_signal().butter(
             N=_BUTTERWORTH_ORDER,
             Wn=clamped_low_hz,
             btype="low",
             fs=input_sample_rate,
             output="sos",
         )
-        zi_l_f64 = signal.sosfilt_zi(sos_l_f64)
+        zi_l_f64 = _get_signal().sosfilt_zi(sos_l_f64)
         sos_low = np.ascontiguousarray(sos_l_f64, dtype=np.float32)
         zi_low_unit = np.ascontiguousarray(zi_l_f64, dtype=np.float32)
 
@@ -150,7 +166,7 @@ class InputFilterProcessor:
 
                 self._zi_band_scratch[:_SECTIONS_PER_STAGE] = zi_h
                 self._zi_band_scratch[_SECTIONS_PER_STAGE:] = zi_l
-                filtered, zf = signal.sosfilt(coeffs.sos_band, x, zi=self._zi_band_scratch)
+                filtered, zf = _get_signal().sosfilt(coeffs.sos_band, x, zi=self._zi_band_scratch)
                 self._zi_high = zf[:_SECTIONS_PER_STAGE]
                 self._zi_high_key = coeffs.high_key
                 self._zi_low = zf[_SECTIONS_PER_STAGE:]
@@ -166,7 +182,7 @@ class InputFilterProcessor:
                     zi_h = coeffs.zi_high_unit * x[0]
                 else:
                     zi_h = self._zi_high
-                filtered, zf = signal.sosfilt(coeffs.sos_high, x, zi=zi_h)
+                filtered, zf = _get_signal().sosfilt(coeffs.sos_high, x, zi=zi_h)
                 self._zi_high = zf
                 self._zi_high_key = coeffs.high_key
                 return filtered
@@ -179,7 +195,7 @@ class InputFilterProcessor:
                 zi_l = coeffs.zi_low_unit * x[0]
             else:
                 zi_l = self._zi_low
-            filtered, zf = signal.sosfilt(coeffs.sos_low, x, zi=zi_l)
+            filtered, zf = _get_signal().sosfilt(coeffs.sos_low, x, zi=zi_l)
             self._zi_low = zf
             self._zi_low_key = coeffs.low_key
             return filtered

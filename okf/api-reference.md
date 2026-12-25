@@ -148,6 +148,7 @@ Implemented in [`vcserver_rest_api_devices.py`](../backend/vcclient/server/vcser
 Registered on `domain_system_router` in [`vcserver_rest_api.py`](../backend/vcclient/server/vcserver_rest_api.py):
 
 - **`GET /api/recordings/latest`**: Returns `output.wav` (`audio/wav`) when present; returns `409` (`recording_in_progress`) while recording is active or `404` (`recording_not_found`) when missing.
+- **`GET /api/domain/startup`**: Startup progress `{ready, active, stage, label, error, elapsed_ms, progress, stages[{name,label,status,duration_ms}]}`; served by the light shell before heavy init completes, while other `/api/` routes return `503` (`startup_in_progress`, `Retry-After: 1`) until `ready`.
 - **`GET /api/logs`**: Returns `vcclient.log` (`text/plain`) or `404` (`log_not_found`) when missing. `uvicorn.access` filters `/api/logs` requests in [`logger.py`](../backend/vcclient/logger.py).
 
 ---

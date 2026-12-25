@@ -153,10 +153,10 @@
     <span class="muted">(off: triggers only switch while already running)</span>
   </label>
 
-  {#if status && !status.foreground.available}
-    <p class="muted" role="note">App triggers unavailable: {status.foreground.reason}. Schedules still work.</p>
+  {#if status && !status.foreground?.available}
+    <p class="muted" role="note">App triggers unavailable: {status.foreground?.reason ?? 'unknown'}. Schedules still work.</p>
   {/if}
-  {#if status && status.unknown_scene_ids.length > 0}
+  {#if status && (status.unknown_scene_ids ?? []).length > 0}
     <p class="muted" role="alert">⚠ Some triggers reference deleted scenes and will not apply.</p>
   {/if}
   {#if status?.last_error}<p class="muted" role="alert">⚠ {status.last_error}</p>{/if}

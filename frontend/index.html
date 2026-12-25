@@ -7,7 +7,13 @@
     <title>VCClient Forge</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- Inline splash: shown before the JS bundle loads; main.ts clears it. -->
+      <div style="min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#11151c;color:#e0e5ed">
+        <div><h1 style="font-size:1.6rem;margin:0 0 .5rem">VCClient <span style="color:#6ea8dc">Forge</span></h1>
+        <p style="margin:0;opacity:.7">Starting…</p></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -102,14 +102,14 @@ With control inverted, each launch mode has a single entry point:
   1. Wails launches immediately and shows a lightweight native bootstrap screen with an embedded xterm.js terminal.
   2. Wails spawns the backend process (`python backend/main.py` in dev or `main.exe` / `main` in package) with stdout/stderr pipes.
   3. Wails captures stdout/stderr, pushes real-time `backend-log` events, and displays them via xterm.js with ANSI formatting.
-  4. Once stdout outputs `Application: http://localhost:18888`, Wails triggers `backend-ready` and navigates its WebView to the application.
+  4. Once stdout outputs `Application: http://localhost:18888`, Wails triggers `backend-ready` and navigates its WebView to the application. That sentinel now fires when the lightweight shell server starts listening (before heavy imports/init), so the WebView lands on the web splash, which polls `GET /api/domain/startup` and shows live stage progress until the backend reports ready.
 
 ### Web Browser Workflow (Windows / macOS / Linux)
 - **Action**: Run `start.bat` (Windows) or `./start.sh` (Linux / macOS).
 - **What happens**:
   1. The script initiates background browser opening (`start`, `open`, or `xdg-open` targeting `http://localhost:18888/`).
   2. The script executes the bundled backend executable (`main.exe` or `main`).
-  3. The launcher opens the browser at the default URL. If the backend is still initializing, reload the page once the server is ready.
+  3. The launcher opens the browser at the default URL. The backend listens first with a lightweight shell (static frontend + `GET /api/domain/startup`) while heavy imports, module checks/downloads, model scan, and device enumeration run behind a `503 startup_in_progress` gate on other `/api/` routes; the web UI shows a splash with per-stage timings instead of a white page, then mounts the session once ready. SciPy and Torch are not imported at startup (SciPy loads lazily on first input-filter preparation / recording save).
 
 ### Developers / Advanced Automation
 - **Action**: `uv run --project backend python backend/main.py [--host 0.0.0.0] [--port 18888]`

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import mimetypes
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -10,15 +9,12 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.openapi.docs import swagger_ui_default_parameters
 from fastapi.responses import FileResponse, HTMLResponse
-from fastapi.staticfiles import StaticFiles
-from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from vcclient.const import LOG_FILE, SERVER_IO_RECORDING_FILE_OUT
 from vcclient.logger import logger
 from vcclient.server.api_common import DomainApiError, DomainApiRoute, is_recording_active
-from vcclient.server.server_const import get_frontend_path
+from vcclient.server.startup_shell import create_shell_api, move_frontend_mount_last
 from vcclient.server.vcserver_rest_api_accent import RestAPIAccent
 from vcclient.server.vcserver_rest_api_anonymizer import RestAPIAnonymizer
 from vcclient.server.vcserver_rest_api_audio import RestAPIAudio
@@ -28,38 +24,22 @@ from vcclient.server.vcserver_rest_api_devices import RestAPIDevices
 from vcclient.server.vcserver_rest_api_domain import RestAPIDomain
 from vcclient.server.vcserver_rest_api_gpu import RestAPIGpu
 from vcclient.server.vcserver_rest_api_models import RestAPIModels
+from vcclient.server.vcserver_rest_api_notifications import RestAPINotifications
 from vcclient.server.vcserver_rest_api_perf import RestAPIPerf
 from vcclient.server.vcserver_rest_api_qol import RestAPIQol
 from vcclient.server.vcserver_rest_api_session import RestAPISession
 from vcclient.server.vcserver_rest_api_settings import RestAPISettings
+from vcclient.server.vcserver_rest_api_storage import RestAPIStorage
 from vcclient.server.vcserver_rest_api_stream import RestAPIStream
 from vcclient.server.vcserver_rest_api_translation import RestAPITranslation
 from vcclient.server.vcserver_rest_api_transmit import RestAPITransmit
 from vcclient.server.vcserver_rest_api_triggers import RestAPISceneTriggers
 from vcclient.server.vcserver_rest_api_voice_memory import RestAPIVoiceMemory
+from vcclient.server.vcserver_rest_api_warmup import RestAPIWarmup
 from vcclient.server.vcserver_rest_api_vst import RestAPIVst
 from vcclient.server.vcserver_rest_api_wizard import RestAPIWizard
 from vcclient.server.vcserver_websocket import WebSocketHub
 from vcclient.voice_changer.session_manager import set_websocket_hub
-
-
-class NoCacheMiddleware:
-    """ASGI middleware setting Cache-Control: no-store on all HTTP responses."""
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-
-        async def send_no_cache(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
-            await send(message)
-
-        await self.app(scope, receive, send_no_cache)
 
 
 def get_custom_swagger_ui_html(
@@ -124,8 +104,20 @@ def register_api_exception_handlers(app_fastapi: FastAPI) -> None:
 
 
 def _create_rest_api() -> FastAPI:
-    app_fastapi = FastAPI(title="VCClient REST API", docs_url=None, redoc_url=None)
-    app_fastapi.add_middleware(NoCacheMiddleware)
+    app_fastapi = create_shell_api()
+    register_full_api(app_fastapi)
+    return app_fastapi
+
+
+def register_full_api(app_fastapi: FastAPI) -> None:
+    """Register every heavy router onto the (possibly already serving) shell.
+
+    Idempotent; safe to call after the server started listening because the
+    startup gate answers 503 for /api/ routes until startup completes.
+    """
+    if getattr(app_fastapi.state, "full_api_registered", False):
+        return
+    app_fastapi.state.full_api_registered = True
     register_api_exception_handlers(app_fastapi)
 
     def custom_swagger_ui_html():
@@ -160,6 +152,9 @@ def _create_rest_api() -> FastAPI:
     app_fastapi.include_router(RestAPIAccent().router)
     app_fastapi.include_router(RestAPIStream().router)
     app_fastapi.include_router(RestAPIQol().router)
+    app_fastapi.include_router(RestAPIStorage().router)
+    app_fastapi.include_router(RestAPINotifications().router)
+    app_fastapi.include_router(RestAPIWarmup().router)
 
     domain_system_router = APIRouter(route_class=DomainApiRoute)
 
@@ -198,17 +193,4 @@ def _create_rest_api() -> FastAPI:
         raise StarletteHTTPException(status_code=404, detail="Not Found")
 
     app_fastapi.mount("/api", unknown_api)
-    # Windows registry can map .js to text/plain, which browsers reject for
-    # module scripts (blank page). Pin the frontend asset MIME types.
-    for ext, mime in {
-        ".js": "text/javascript",
-        ".mjs": "text/javascript",
-        ".css": "text/css",
-        ".wasm": "application/wasm",
-        ".json": "application/json",
-        ".svg": "image/svg+xml",
-        ".html": "text/html",
-    }.items():
-        mimetypes.add_type(mime, ext, strict=True)
-    app_fastapi.mount("/", StaticFiles(directory=str(get_frontend_path()), html=True, check_dir=False), name="frontend")
-    return app_fastapi
+    move_frontend_mount_last(app_fastapi)

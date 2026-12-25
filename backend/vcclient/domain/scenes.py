@@ -176,6 +176,7 @@ class ModelMeta(BaseModel):
     tags: list[str] = Field(default_factory=list)
     favourite: bool = False
     provenance: dict | None = None  # source/download/sha256 for downloaded voices
+    last_used_at: float | None = None  # epoch seconds; stamped on select/convert start (storage manager)
 
     @field_validator("tags", mode="before")
     @classmethod

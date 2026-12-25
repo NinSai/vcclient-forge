@@ -34,3 +34,10 @@
   reload for CABLE Input/Output, pending sidecar survives reboot, then
   auto-configures routing preset and verifies with an 880 Hz test tone
   (CABLE Input -> CABLE Output level). Windows-only install; macOS links out.
+- Model storage manager (`domain/storage.py` + StoragePanel): per-model sizes
+  (onnx/pth/index breakdown), last-used stamps, bulk delete (confirm-gated,
+  selected/running protected, traversal-guarded), move library folder with
+  progress job, verification, config switch, and rollback on failure.
+- Startup shell: backend listens immediately with splash + `GET
+  /api/domain/startup` stage timings; heavy imports (SciPy) deferred; API
+  gated 503+Retry-After until ready. Import main 2.45-2.72s -> 0.56s (Linux VM).

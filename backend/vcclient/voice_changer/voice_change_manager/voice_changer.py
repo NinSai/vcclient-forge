@@ -6,7 +6,6 @@ from typing import Any
 
 import numpy as np
 import samplerate as sr
-from scipy.io import wavfile
 
 from vcclient.domain.accent import AccentFlavorProcessor
 from vcclient.domain.anonymizer import VoiceAnonymizer
@@ -523,6 +522,8 @@ class VoiceChanger(EventEmitter):
             sample_rate = getattr(self, "output_sample_rate", None)
             if not isinstance(sample_rate, int) or sample_rate <= 0:
                 sample_rate = ConfigurationManager.get_instance().get_voice_changer_configuration().output_sample_rate
+            from scipy.io import wavfile  # deferred: only recording save needs SciPy
+
             wavfile.write(
                 SERVER_IO_RECORDING_FILE_OUT,
                 sample_rate,

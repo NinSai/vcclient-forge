@@ -272,7 +272,11 @@ def _remove_slot_cache_locked(model_dir: Path, model_id: str) -> None:
 
 
 def _model_dir() -> Path:
-    return Path(voice_changer_const.ModelDir)
+    # Storage manager may relocate the library (sidecar config); default is
+    # voice_changer_const.ModelDir. Lazy import: domain.storage is a leaf.
+    from vcclient.domain.storage import resolve_model_dir
+
+    return resolve_model_dir()
 
 
 def _config_file() -> Path:

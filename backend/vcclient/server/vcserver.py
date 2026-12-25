@@ -12,7 +12,6 @@ import portpicker
 import uvicorn
 
 from vcclient.logger import logger
-from vcclient.server.vcserver_rest_api import get_rest_api
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -94,19 +93,26 @@ class VCServer:
     server: uvicorn.Server
     loop: asyncio.AbstractEventLoop
     app: FastAPI
-    ws_hub: WebSocketHub
+    ws_hub: WebSocketHub | None
     startup_error: OSError | None = None
 
     def __init__(
         self,
         host: str = "127.0.0.1",
         port: int | None = None,
+        app: FastAPI | None = None,
     ):
         super().__init__()
         self.host = host
         self.port = port if port is not None else portpicker.pick_unused_port()
-        self.app = get_rest_api()
-        self.ws_hub = self.app.state.ws_hub
+        if app is None:
+            # Deferred: importing the full REST API pulls the heavy chain
+            # (ONNX/SciPy/routers); the shell path must stay light.
+            from vcclient.server.vcserver_rest_api import get_rest_api
+
+            app = get_rest_api()
+        self.app = app
+        self.ws_hub = getattr(app.state, "ws_hub", None)
         self.startup_error = None
 
     def start(self):
@@ -126,7 +132,9 @@ class VCServer:
         return self.port
 
     async def stop_all_sockets(self) -> None:
-        await self.ws_hub.close_all()
+        hub = getattr(self.app.state, "ws_hub", None) or self.ws_hub
+        if hub is not None:
+            await hub.close_all()
 
     def start_server(self):
         logger.info("Starting VCServer on port %s", self.port)
@@ -175,8 +183,9 @@ class VCServer:
 
     def stop(self):
         logger.info("wait vcserver to stop...")
-        if hasattr(self, "loop") and self.loop and self.loop.is_running():
-            future = asyncio.run_coroutine_threadsafe(self.ws_hub.close_all(), self.loop)
+        hub = getattr(self.app.state, "ws_hub", None) or self.ws_hub
+        if hub is not None and hasattr(self, "loop") and self.loop and self.loop.is_running():
+            future = asyncio.run_coroutine_threadsafe(hub.close_all(), self.loop)
             try:
                 future.result(timeout=2)
             except Exception:

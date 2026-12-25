@@ -81,30 +81,14 @@ if __name__ == "__main__":
     if getattr(sys, "frozen", False):
         os.chdir(Path(sys.executable).resolve().parent)
 
+# Light imports only: the shell server must listen (splash + startup
+# progress) before the heavy chain (ONNX/SciPy/routers) loads in start_server.
+from vcclient import startup_status
 from vcclient.app_status import is_app_stopping, stop_app, wait_for_stop
 from vcclient.const import VERSION
-from vcclient.device import (
-    FALLBACK_CHUNK_SEC,
-    get_device,
-    recommend_compute_device_and_chunk,
-    reload_device_catalog,
-)
-from vcclient.exception import VCClientError
-from vcclient.initializer import _check_and_download_rvc_modules
 from vcclient.logger import init_logger, logger
+from vcclient.server.startup_shell import create_shell_api
 from vcclient.server.vcserver import VCServer
-from vcclient.voice_changer.audio_device_manager import reload_audio_devices
-from vcclient.voice_changer.configuration_manager.configuration_manager import ConfigurationManager
-from vcclient.voice_changer.model_catalog import list_models, set_all_models_chunk_sec
-from vcclient.voice_changer.settings_manager import (
-    persist_auto_selected_compute_device,
-    persist_measured_default_chunk_sec,
-)
-from vcclient.voice_changer.slot_manager.legacy_recovery import recover_legacy_model_order
-from vcclient.voice_changer.sounddevice_loader import is_port_audio_error
-from vcclient.voice_changer.voice_change_manager.local_voice_changer_interface import LocalVoiceChangerInterface
-from vcclient.voice_changer.voice_change_manager.voice_changer import VoiceChanger
-from vcclient.voice_changer.voice_changer_const import ConfigFile, ModelDir
 
 
 def start_server(
@@ -131,46 +115,18 @@ def start_server(
     logger.info("VCClient Forge v%s", VERSION)
     print(f"VCClient Forge v{VERSION}", flush=True)
 
-    recover_legacy_model_order(ModelDir, ConfigFile)
-    first_start = not ConfigFile.exists()
-    if first_start:
-        ConfigurationManager.get_instance(defer_initial_save=True)
-    _check_and_download_rvc_modules()
-    models = list_models()
-    if is_app_stopping():
-        return
-
-    reload_device_catalog()
-    if not first_start:
-        ConfigurationManager.get_instance().reload()
-    try:
-        reload_audio_devices()
-    except VCClientError as e:
-        logger.warning("Audio devices are unavailable; local audio I/O is disabled until reloaded: %s", e)
-    conf = ConfigurationManager.get_instance().get_voice_changer_configuration()
-    if (first_start or conf.compute_device_key is None) and models:
-        try:
-            selected_device, recommended_chunk_sec = recommend_compute_device_and_chunk()
-        except LookupError:
-            logger.warning("Skipping initial device selection: the initial model is unavailable.")
-            print("Initial model is unavailable; automatic device selection skipped.", flush=True)
-        except Exception as e:
-            logger.warning("Automatic compute device selection failed: %s", e, exc_info=True)
-            persist_measured_default_chunk_sec(get_device(0), FALLBACK_CHUNK_SEC)
-        else:
-            persist_auto_selected_compute_device(selected_device, recommended_chunk_sec)
-            if first_start:
-                set_all_models_chunk_sec(recommended_chunk_sec)
-
-    vcserver = VCServer(
-        host=host,
-        port=port,
-    )
+    # Listen first with the light shell (static splash + /api/domain/startup);
+    # heavy imports/init run below behind the 503 startup gate. The desktop
+    # sentinel therefore fires at listen time and its WebView shows the web
+    # splash with live stage progress instead of a log-only wait.
+    startup_status.begin_startup()
+    vcserver = VCServer(host=host, port=port, app=create_shell_api())
     vcserver_port = vcserver.start()
 
     deadline = time.monotonic() + 30
     while not vcserver.server.started:
         if is_app_stopping():
+            vcserver.stop()
             return
         if vcserver.server_thread is not None and not vcserver.server_thread.is_alive():
             detail = f": {vcserver.startup_error}" if vcserver.startup_error is not None else ""
@@ -185,6 +141,89 @@ def start_server(
     print(f" API Docs:    {base_url}/docs", flush=True)
     print("-" * 50, flush=True)
     print("Please press Ctrl+C once to exit vcclient.", flush=True)
+
+    try:
+        with startup_status.stage("imports"):
+            from vcclient.device import (
+                FALLBACK_CHUNK_SEC,
+                get_device,
+                recommend_compute_device_and_chunk,
+                reload_device_catalog,
+            )
+            from vcclient.exception import VCClientError
+            from vcclient.initializer import _check_and_download_rvc_modules
+            from vcclient.server.vcserver_rest_api import register_full_api
+            from vcclient.voice_changer.audio_device_manager import reload_audio_devices
+            from vcclient.voice_changer.configuration_manager.configuration_manager import ConfigurationManager
+            from vcclient.voice_changer.model_catalog import list_models, set_all_models_chunk_sec
+            from vcclient.voice_changer.settings_manager import (
+                persist_auto_selected_compute_device,
+                persist_measured_default_chunk_sec,
+            )
+            from vcclient.voice_changer.slot_manager.legacy_recovery import recover_legacy_model_order
+            from vcclient.voice_changer.sounddevice_loader import is_port_audio_error
+            from vcclient.voice_changer.voice_change_manager.local_voice_changer_interface import (
+                LocalVoiceChangerInterface,
+            )
+            from vcclient.voice_changer.voice_change_manager.voice_changer import VoiceChanger
+            from vcclient.voice_changer.voice_changer_const import ConfigFile, ModelDir
+
+        recover_legacy_model_order(ModelDir, ConfigFile)
+        first_start = not ConfigFile.exists()
+        if first_start:
+            ConfigurationManager.get_instance(defer_initial_save=True)
+        with startup_status.stage("modules"):
+            _check_and_download_rvc_modules()
+        with startup_status.stage("models"):
+            models = list_models()
+        if is_app_stopping():
+            vcserver.stop()
+            return
+
+        with startup_status.stage("devices"):
+            reload_device_catalog()
+            if not first_start:
+                ConfigurationManager.get_instance().reload()
+        with startup_status.stage("audio"):
+            try:
+                reload_audio_devices()
+            except VCClientError as e:
+                logger.warning("Audio devices are unavailable; local audio I/O is disabled until reloaded: %s", e)
+        with startup_status.stage("devices"):
+            conf = ConfigurationManager.get_instance().get_voice_changer_configuration()
+            if (first_start or conf.compute_device_key is None) and models:
+                try:
+                    selected_device, recommended_chunk_sec = recommend_compute_device_and_chunk()
+                except LookupError:
+                    logger.warning("Skipping initial device selection: the initial model is unavailable.")
+                    print("Initial model is unavailable; automatic device selection skipped.", flush=True)
+                except Exception as e:
+                    logger.warning("Automatic compute device selection failed: %s", e, exc_info=True)
+                    persist_measured_default_chunk_sec(get_device(0), FALLBACK_CHUNK_SEC)
+                else:
+                    persist_auto_selected_compute_device(selected_device, recommended_chunk_sec)
+                    if first_start:
+                        set_all_models_chunk_sec(recommended_chunk_sec)
+        with startup_status.stage("api"):
+            register_full_api(vcserver.app)
+            vcserver.ws_hub = vcserver.app.state.ws_hub
+    except BaseException:
+        # Splash/startup endpoint already recorded the failed stage; keep the
+        # previous fail-fast process semantics after a brief grace period so
+        # the UI can show the error instead of a white page.
+        logger.error("Backend startup failed: %s", startup_status.snapshot()["error"], exc_info=True)
+        time.sleep(2)
+        vcserver.stop()
+        raise
+
+    startup_status.mark_ready()
+    snap = startup_status.snapshot()
+    logger.info(
+        "Backend ready in %s ms (stages: %s)",
+        snap["elapsed_ms"],
+        ", ".join(f"{entry['name']}={entry['duration_ms']}ms" for entry in snap["stages"]),
+    )
+    print(f"Backend ready in {snap['elapsed_ms']} ms", flush=True)
 
     from vcclient.voice_changer.session_manager import is_session_starting_or_running
     from vcclient.voice_changer.session_manager.session_manager import report_audio_failure

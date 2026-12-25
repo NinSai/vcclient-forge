@@ -20,6 +20,8 @@
   import LazyPanel from './LazyPanel.svelte';
   import RecoveryBanner from './RecoveryBanner.svelte';
   import WizardPanel from './WizardPanel.svelte';
+  import NotificationCenter from './NotificationCenter.svelte';
+  import ModelWarmupPanel from './ModelWarmupPanel.svelte';
   import LevelMeters from './LevelMeters.svelte';
   import HelpTip from './HelpTip.svelte';
   import DropInstall from './DropInstall.svelte';
@@ -171,6 +173,8 @@
       {#snippet failed()}<p role="alert">Recovery banner failed to load.</p>{/snippet}
     </svelte:boundary>
     <svelte:boundary>
+      <NotificationCenter />
+      <ModelWarmupPanel modelId={session.currentModelId} computeDeviceId={settings?.gpuDevice ?? null} sessionActive={session.active === true} />
       <WizardPanel />
       {#snippet failed()}<p role="alert">Setup wizard failed to load.</p>{/snippet}
     </svelte:boundary>
@@ -231,6 +235,8 @@
     <LazyPanel title="Accent flavor" loader={() => import('./AccentPanel.svelte')} />
     <LazyPanel title="One-click stream setup" loader={() => import('./StreamSetupPanel.svelte')} />
     <LazyPanel title="Diagnostics" loader={() => import('./DiagnosticsPanel.svelte')} />
+    <LazyPanel title="Model storage" loader={() => import('./StoragePanel.svelte')} />
+    <LazyPanel title="Updates" loader={() => import('./UpdatesPanel.svelte')} />
     <details class="control-group"><summary><AudioWaveform size={17} />Appearance</summary><div class="control-group-body"><AppearancePanel /></div></details>
     <div class="control-group"><div class="control-group-body">
       <button type="button" onclick={() => window.open(`${location.pathname}?view=mini`, 'vcclient-forge-mini', 'popup,width=360,height=560')}>Open mini overlay</button>

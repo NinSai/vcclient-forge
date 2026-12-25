@@ -8,6 +8,11 @@ import numpy as np
 
 from vcclient.app_status import is_app_stopping, wait_for_stop
 from vcclient.logger import logger
+from vcclient.process_priority import (
+    begin_audio_thread_boost,
+    boost_current_audio_thread,
+    release_boosted_audio_threads,
+)
 
 from ...exception import (
     ERROR_CODE_AUDIO_INPUT_DEVICE_NOT_SELECTED,
@@ -210,6 +215,7 @@ class LocalVoiceChangerInterface(EventEmitter):
                     raise VCClientError(ERROR_CODE_AUDIO_OUTPUT_DEVICE_NOT_SELECTED)
             self.input_channels = input_channels
             self.local_voice_changer_enabled = True
+            begin_audio_thread_boost()
 
     def stop(self) -> None:
         with self.lifecycle_lock:
@@ -218,6 +224,8 @@ class LocalVoiceChangerInterface(EventEmitter):
             if vc is not None:
                 self.vc = vc
                 vc.stop_convert_chunk_bulk()
+            # Revert MMCSS/SetThreadPriority on the PortAudio callback threads.
+            release_boosted_audio_threads()
 
     def run(self) -> None:
         with self.lifecycle_lock:
@@ -450,6 +458,7 @@ class LocalVoiceChangerInterface(EventEmitter):
         return scale_buf
 
     def audio_input_callback(self, indata: np.ndarray, frames: int, times: Any, status: sd_types.CallbackFlags) -> None:
+        boost_current_audio_thread()  # first callback per thread registers MMCSS/priority; then a TLS check
         cfg, is_session = self._get_active_config()
         gain = cfg.input_gain if is_session else cfg.audio_input_device_gain
         try:
@@ -491,6 +500,7 @@ class LocalVoiceChangerInterface(EventEmitter):
     def audio_output_callback(
         self, outdata: np.ndarray, frames: int, times: Any, status: sd_types.CallbackFlags
     ) -> None:
+        boost_current_audio_thread()  # first callback per thread registers MMCSS/priority; then a TLS check
         cfg, is_session = self._get_active_config()
         gain = cfg.output_gain if is_session else cfg.audio_output_device_gain
         try:
@@ -532,6 +542,7 @@ class LocalVoiceChangerInterface(EventEmitter):
     def audio_monitor_callback(
         self, outdata: np.ndarray, frames: int, times: Any, status: sd_types.CallbackFlags
     ) -> None:
+        boost_current_audio_thread()  # first callback per thread registers MMCSS/priority; then a TLS check
         cfg, is_session = self._get_active_config()
         gain = cfg.output_gain if is_session else cfg.audio_output_device_gain
         try:

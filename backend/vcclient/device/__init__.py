@@ -111,3 +111,8 @@ __all__ = [
     "setup_runtime_env",
     "try_build_boost_fused_runner",
 ]
+
+# Register execution-provider libraries / DLL dirs before any device work.
+# (Previously vcclient/__init__ did this on every vcclient.* import, which
+# forced ONNX Runtime to load before the startup shell could listen.)
+setup_runtime_env()
