@@ -215,6 +215,7 @@
     <LazyPanel title={ui.t('forge.phase4_panel')} loader={() => import('./Phase4Panel.svelte')} />
     <LazyPanel title={ui.t('forge.vm_panel')} loader={() => import('./VoiceModelsPanel.svelte')} />
     <LazyPanel title="Per-app routing presets" loader={() => import('./RoutingPanel.svelte')} />
+    <LazyPanel title="Virtual cable setup (VB-CABLE)" loader={() => import('./VbCablePanel.svelte')} />
     <LazyPanel title="Push-to-Talk / VAD" loader={() => import('./TransmitPanel.svelte')} />
     <LazyPanel title="Cleanup + Morph" loader={() => import('./CleanupMorphPanel.svelte')} />
     <LazyPanel title="Loopback latency" loader={() => import('./LoopbackPanel.svelte')} />

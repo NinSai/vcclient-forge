@@ -26,3 +26,11 @@
 - Accent-flavor presets (not accent conversion), VST3 hosting via optional
   pedalboard bundled (GPLv3 accepted for this fork; isolated worker, crash bypass),
   one-click OBS stream setup (backup/preview/undo, own sources only).
+- One-click VB-CABLE setup (`domain/vbcable.py` + VbCablePanel in Routing /
+  Wizard routing step / Controls): detects existing cable; if missing,
+  downloads pinned official Driver Pack 46 from download.vb-audio.com
+  (SHA-256 verified, donationware terms accepted in UI, never bundled),
+  launches official setup visibly via UAC runas (never silent), polls device
+  reload for CABLE Input/Output, pending sidecar survives reboot, then
+  auto-configures routing preset and verifies with an 880 Hz test tone
+  (CABLE Input -> CABLE Output level). Windows-only install; macOS links out.

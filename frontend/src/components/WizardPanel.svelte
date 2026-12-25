@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import VbCablePanel from './VbCablePanel.svelte';
 
   // First-run setup wizard. Mount directly (not inside a collapsed LazyPanel)
   // so it can auto-open when the backend reports needs_wizard; when setup is
@@ -323,10 +324,10 @@
       {#if cable}
         <p class="muted">Detected virtual cable: <strong>{cable.name}</strong></p>
       {:else}
-        <p class="warn" role="alert">No virtual audio cable detected. Install VB-CABLE
-          (free, vb-audio.com) or Voicemeeter, then re-run this wizard — without one,
-          other apps cannot hear the converted voice as a microphone. You can finish
-          setup now and apply routing later.</p>
+        <p class="warn" role="alert">No virtual audio cable detected — without one, other apps
+          cannot hear the converted voice as a microphone. Set it up now, or finish setup
+          and apply routing later.</p>
+        <VbCablePanel compact onConfigured={refresh} />
       {/if}
       <div class="cards">
         {#each presets as preset, i (`${preset.id}-${i}`)}

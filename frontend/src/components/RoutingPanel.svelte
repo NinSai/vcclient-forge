@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import VbCablePanel from './VbCablePanel.svelte';
 
   // Per-app routing presets (Discord / OBS / VRChat / Generic). Lazy-loadable
   // via LazyPanel; all API data is shape-guarded so an empty/missing backend
@@ -136,11 +137,11 @@
   {:else}
     <p class="muted">
       {#if cable}Virtual cable detected: <strong>{cable.name}</strong> — converted audio will be sent there.
-      {:else}⚠ No virtual audio cable detected. Install VB-CABLE (free, vb-audio.com) or Voicemeeter,
-        then Re-detect. Presets cannot apply until one is present.{/if}
+      {:else}⚠ No virtual audio cable detected yet — set one up below. Presets cannot apply until one is present.{/if}
       {#if activePreset} Active preset: <strong>{presets.find((p) => p.id === activePreset)?.label ?? activePreset}</strong>.{/if}
     </p>
 
+    <VbCablePanel compact onConfigured={refresh} />
     <div class="cards">
       {#each presets as preset, i (`${preset.id}-${i}`)}
         <button class="card" class:selected={selected === preset.id} onclick={() => loadPlan(preset.id)}>
