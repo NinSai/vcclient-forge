@@ -119,7 +119,7 @@
   {/if}
 
   {#if monitor}
-    {#each monitor.devices as device (device.canonical_id)}
+    {#each monitor.devices as device, i (`${device.canonical_id}-${i}`)}
       <div class="device">
         <div class="device-head">
           <span>{device.name}{#if device.active} <strong>(selected)</strong>{/if}</span>

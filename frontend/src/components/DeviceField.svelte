@@ -51,7 +51,7 @@
     {#if id != null && id !== -1 && !visibleDevices.some(device => device.id === id)}
       <option value={String(id)} disabled>{value}</option>
     {/if}
-    {#each visibleDevices as device (device.id)}
+    {#each visibleDevices as device, i (`${device.id}-${i}`)}
       {@const unavailable = device.id === unavailableId}
       {#if /wasapi/i.test(device.host)}
         <option value={String(device.id)} disabled={unavailable}>{device.name} ({ui.t('forge.wasapi_shared')})</option>

@@ -184,7 +184,7 @@
   {#if status?.notice}<p role="alert">{status.notice}</p>{/if}
   <label class="row">Plugin
     <select bind:value={selected} disabled={busy || plugins.length === 0}>
-      {#each plugins as plugin (plugin.path)}
+      {#each plugins as plugin, i (`${plugin.path}-${i}`)}
         <option value={plugin.path}>{plugin.name}{plugin.vendor ? ` (${plugin.vendor})` : ''}</option>
       {/each}
     </select>
@@ -202,7 +202,7 @@
   </div>
   {#if status?.state === 'ready' && status.params.length}
     <div class="params">
-      {#each status.params as param (param.name)}
+      {#each status.params as param, i (`${param.name}-${i}`)}
         <label class="row">
           <span class="param-name">{param.name}{param.label ? ` (${param.label})` : ''}</span>
           {#if typeof param.value === 'boolean'}
@@ -211,7 +211,7 @@
           {:else if param.valid_values.length}
             <select value={String(param.value)}
               onchange={(e) => setParam(param, (e.currentTarget as HTMLSelectElement).value)}>
-              {#each param.valid_values as option (option)}<option value={option}>{option}</option>{/each}
+              {#each param.valid_values as option, i (`${option}-${i}`)}<option value={option}>{option}</option>{/each}
             </select>
           {:else if typeof param.value === 'number' && param.min_value !== null && param.max_value !== null}
             <input type="range" min={param.min_value} max={param.max_value}
@@ -242,7 +242,7 @@
     <button type="button" onclick={checkPackUpdates}>Check for updates</button>
   </div>
   <div class="pack-grid">
-    {#each pack as plugin (plugin.id)}
+    {#each pack as plugin, i (`${plugin.id}-${i}`)}
       <article class="pack-card">
         <header>
           <strong>{plugin.name}</strong>

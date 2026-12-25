@@ -44,7 +44,7 @@
     {#if rate > 0 && !rates.includes(rate)}
       <option value={String(rate)} disabled>{rate}</option>
     {/if}
-    {#each rates as candidate (candidate)}
+    {#each rates as candidate, i (`${candidate}-${i}`)}
       <option value={String(candidate)}>{candidate}</option>
     {/each}
   </select>

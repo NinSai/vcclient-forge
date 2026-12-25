@@ -186,7 +186,7 @@
   {#if catalog.models.length > 0}
     <Tooltip.Provider delayDuration={0}>
     <div class="model-cards">
-      {#each displayedModels as model, position (model.id)}
+      {#each displayedModels as model, position (`${model.id}-${position}`)}
         <Tooltip.Root disabled={session.active !== true || model.status !== 'ready' || reordering}>
         <Tooltip.Trigger>
         {#snippet child({ props })}

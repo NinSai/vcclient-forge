@@ -23,7 +23,7 @@
       onchange={event => session.selectComputeDevice(Number(event.currentTarget.value))}>
       {#if id === null}<option value="" disabled>—</option>{/if}
       {#if id !== null && !devices.some(device => device.id === id)}<option value={String(id)} disabled>{value}</option>{/if}
-      {#each devices as device (device.id)}<option value={String(device.id)}>{device.name}</option>{/each}
+      {#each devices as device, i (`${device.id}-${i}`)}<option value={String(device.id)}>{device.name}</option>{/each}
     </select>
   </label>
   <button class="button small" disabled={!session.canConfigure || !session.settings?.inputMode || state.status !== 'ready' || !canProbe}

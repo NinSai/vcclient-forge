@@ -142,7 +142,7 @@
     </p>
 
     <div class="cards">
-      {#each presets as preset (preset.id)}
+      {#each presets as preset, i (`${preset.id}-${i}`)}
         <button class="card" class:selected={selected === preset.id} onclick={() => loadPlan(preset.id)}>
           <strong>{preset.label}{#if activePreset === preset.id} ✓{/if}</strong>
           <span>{preset.description}</span>

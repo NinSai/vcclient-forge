@@ -195,7 +195,7 @@
 
     <label class="row">Provider
       <select bind:value={settings.provider} onchange={saveSettings}>
-        {#each providers as p (p.id)}
+        {#each providers as p, i (`${p.id}-${i}`)}
           <option value={p.id} disabled={!p.implemented}>{p.name}</option>
         {/each}
       </select>
@@ -204,19 +204,19 @@
     <div class="row">
       <label>I speak
         <select bind:value={settings.source_language} onchange={saveSettings}>
-          {#each languages as lang (lang.code)}<option value={lang.code}>{lang.name}</option>{/each}
+          {#each languages as lang, i (`${lang.code}-${i}`)}<option value={lang.code}>{lang.name}</option>{/each}
         </select>
       </label>
       <label>Output language
         <select bind:value={settings.target_language} onchange={saveSettings}>
-          {#each languages.filter((l) => l.code !== 'auto') as lang (lang.code)}
+          {#each languages.filter((l) => l.code !== 'auto') as lang, i (`${lang.code}-${i}`)}
             <option value={lang.code}>{lang.name}</option>
           {/each}
         </select>
       </label>
       <label>Output voice
         <select bind:value={settings.tts_voice} onchange={saveSettings}>
-          {#each voices as voice (voice)}<option value={voice}>{voice}</option>{/each}
+          {#each voices as voice, i (`${voice}-${i}`)}<option value={voice}>{voice}</option>{/each}
         </select>
       </label>
       <label class="row">

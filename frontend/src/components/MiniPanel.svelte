@@ -253,7 +253,7 @@
     <p class="muted">No scenes yet — create one in the Scenes panel.</p>
   {:else}
     <div class="scene-grid" role="group" aria-label="Apply scene">
-      {#each scenes as scene, i (scene.id)}
+      {#each scenes as scene, i (`${scene.id}-${i}`)}
         <button
           class="button"
           disabled={applying !== ''}

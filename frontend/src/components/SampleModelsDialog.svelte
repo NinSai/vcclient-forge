@@ -98,7 +98,7 @@
       <p role="alert">{ui.t('forge.sample_integrity_unavailable')}</p>
     {/if}
     <ul class="samples">
-      {#each sampleModels as sample (sample.id)}
+      {#each sampleModels as sample, i (`${sample.id}-${i}`)}
         {@const size = sampleDownloadSize(sample)}
         {@const isSelected = activeSampleId === sample.id}
         {@const isActive = isSelected && busy}

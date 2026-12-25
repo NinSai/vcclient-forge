@@ -92,6 +92,16 @@ def test_plugin_discovery_metadata_only(tmp_path):
     }
 
 
+def test_plugin_discovery_dedupes_overlapping_dirs(tmp_path):
+    # Windows: COMMONPROGRAMFILES and PROGRAMFILES roots overlap, yielding
+    # the same plugin twice -> duplicate Svelte each-keys crashed panels.
+    bundle = tmp_path / "Verb.vst3"
+    (bundle / "Contents" / "x86_64-win").mkdir(parents=True)
+    (bundle / "Contents" / "x86_64-win" / "Verb.vst3").write_bytes(b"inner")
+    plugins = discover_plugins([tmp_path, tmp_path])
+    assert [p.name for p in plugins] == ["Verb"]
+
+
 def test_telemetry_aggregate_local():
     agg = aggregate_telemetry([10.0, 20.0, 30.0], backend="directml", chunk_sec=0.25)
     assert agg["samples"] == 3 and agg["conversion_ms_p50"] == 20.0

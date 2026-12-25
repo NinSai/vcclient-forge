@@ -48,7 +48,7 @@
 
 <div class="phase4">
   <h4>{ui.t('forge.engines')}</h4>
-  {#each engines as engine (engine.id)}
+  {#each engines as engine, i (`${engine.id}-${i}`)}
     <p><strong>{engine.name}</strong> — {engine.status} [{engine.backends?.join(', ') ?? ''}]<br /><small>{engine.detail}</small></p>
   {/each}
 
@@ -64,7 +64,7 @@
 
   <h4>{ui.t('forge.plugins')}</h4>
   <p><small>{ui.t('forge.plugins_note')}</small></p>
-  {#each plugins.slice(0, 50) as plugin (plugin.path)}
+  {#each plugins.slice(0, 50) as plugin, i (`${plugin.path}-${i}`)}
     <p>{plugin.name} <small>({plugin.format}{plugin.vendor ? `, ${plugin.vendor}` : ''})</small></p>
   {:else}
     <p><small>{ui.t('forge.plugins_none')}</small></p>

@@ -181,7 +181,7 @@
         <label>
           Scene
           <select bind:value={trigger.scene_id} onchange={save}>
-            {#each scenes as scene (scene.id)}<option value={scene.id}>{scene.name}</option>{/each}
+            {#each scenes as scene, i (`${scene.id}-${i}`)}<option value={scene.id}>{scene.name}</option>{/each}
           </select>
         </label>
         <label>From <input type="time" bind:value={trigger.start} onchange={save} /></label>
@@ -219,7 +219,7 @@
         <label>
           Scene
           <select bind:value={trigger.scene_id} onchange={save}>
-            {#each scenes as scene (scene.id)}<option value={scene.id}>{scene.name}</option>{/each}
+            {#each scenes as scene, i (`${scene.id}-${i}`)}<option value={scene.id}>{scene.name}</option>{/each}
           </select>
         </label>
         <label>

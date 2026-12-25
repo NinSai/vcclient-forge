@@ -130,7 +130,7 @@
 
 <div class="scenes-panel">
   <h3>{ui.t('forge.scenes')}</h3>
-  {#each scenes as scene (scene.id)}
+  {#each scenes as scene, i (`${scene.id}-${i}`)}
     <div class="row">
       <span class="grow">{scene.name}{#if scene.obs_scene} · OBS: {scene.obs_scene}{/if}</span>
       <button class="button small" onclick={() => sceneAction(scene, 'apply')}>{ui.t('forge.scene_apply')}</button>
@@ -192,7 +192,7 @@
     <input class="grow" placeholder={ui.t('forge.library_search')} bind:value={search} />
     <label><input type="checkbox" bind:checked={favouritesOnly} /> {ui.t('forge.library_favourites')}</label>
   </div>
-  {#each visibleModels as model (model.id)}
+  {#each visibleModels as model, i (`${model.id}-${i}`)}
     <div class="row">
       <button class="button small" aria-label="favourite"
         onclick={() => saveMeta(model, (meta[model.id]?.tags ?? []).join(','), !meta[model.id]?.favourite)}>

@@ -75,7 +75,7 @@
   <label class="select-field"><span>{ui.t('common.settings_dialog.input_device')}</span>
     <select bind:value={session.clientAudio.inputId} disabled={!session.canConfigure}>
       <option value="">{ui.t('forge.browser_default')}</option>
-      {#each session.clientAudio.inputs as device (device.deviceId)}
+      {#each session.clientAudio.inputs as device, i (`${device.deviceId}-${i}`)}
         <option value={device.deviceId}>{device.label || ui.t('forge.browser_device')}</option>
       {/each}
     </select>
@@ -83,7 +83,7 @@
   <label class="select-field"><span>{ui.t('common.settings_dialog.output_device')}</span>
     <select bind:value={session.clientAudio.outputId} disabled={!session.canConfigure || !session.clientAudio.canSelectOutput}>
       <option value="" disabled={session.clientAudio.monitorId === 'default'}>{ui.t('forge.browser_default')}</option>
-      {#each session.clientAudio.outputs as device (device.deviceId)}
+      {#each session.clientAudio.outputs as device, i (`${device.deviceId}-${i}`)}
         <option value={device.deviceId} disabled={device.deviceId === session.clientAudio.monitorId}>{device.label || ui.t('forge.browser_device')}</option>
       {/each}
     </select>
@@ -91,7 +91,7 @@
   <label class="select-field"><span>{ui.t('common.settings_dialog.monitor_device')}</span>
     <select bind:value={session.clientAudio.monitorId} disabled={!session.canConfigure || !session.clientAudio.canSelectOutput}>
       <option value="">{ui.t('common.settings_dialog.unselected')}</option>
-      {#each session.clientAudio.outputs as device (device.deviceId)}
+      {#each session.clientAudio.outputs as device, i (`${device.deviceId}-${i}`)}
         <option value={device.deviceId} disabled={device.deviceId === session.clientAudio.outputId || (session.clientAudio.outputId === '' && device.deviceId === 'default')}>{device.label || ui.t('forge.browser_device')}</option>
       {/each}
     </select>
@@ -148,7 +148,7 @@
             {#if inputRate > 0 && !inputRates.includes(inputRate)}
               <option value={String(inputRate)} disabled>{inputRate}</option>
             {/if}
-            {#each inputRates as candidate (candidate)}
+            {#each inputRates as candidate, i (`${candidate}-${i}`)}
               <option value={String(candidate)}>{candidate}</option>
             {/each}
           </select>

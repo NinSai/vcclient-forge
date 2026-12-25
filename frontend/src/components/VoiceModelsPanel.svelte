@@ -153,7 +153,7 @@
     <p class="vm-empty">{mode === 'search' && !query.trim() ? ui.t('forge.vm_search_hint') : ui.t('forge.vm_none')}</p>
   {:else}
     <div class="vm-grid">
-      {#each results as card (card.download_url)}
+      {#each results as card, i (`${card.download_url}-${i}`)}
         {@const job = jobs[card.download_url]}
         {@const already = installedNames.has(card.name.trim().toLowerCase())}
         <article class="vm-card">
@@ -162,7 +162,7 @@
           <div class="vm-badges">
             <span class="tag">{card.host === 'drive' ? 'Google Drive' : 'Hugging Face'}</span>
             {#if card.size}<span class="tag">{card.size}</span>{/if}
-            {#each (card.tags ?? []).slice(0, 3) as tag (tag)}<span class="tag">{tag}</span>{/each}
+            {#each (card.tags ?? []).slice(0, 3) as tag, i (`${tag}-${i}`)}<span class="tag">{tag}</span>{/each}
           </div>
           {#if job && (job.phase === 'downloading' || job.phase === 'installing')}
             <div class="vm-progress" role="progressbar" aria-valuenow={job.pct ?? undefined} aria-valuemin="0" aria-valuemax="100">

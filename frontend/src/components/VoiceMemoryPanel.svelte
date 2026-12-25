@@ -245,7 +245,7 @@
   <h3>Voice memory &amp; pitch match</h3>
   <div class="row">
     <select class="grow" bind:value={selectedId} onchange={() => run(loadDetail)} aria-label="Voice">
-      {#each models as model (model.id)}<option value={model.id}>{model.name}</option>{/each}
+      {#each models as model, i (`${model.id}-${i}`)}<option value={model.id}>{model.name}</option>{/each}
     </select>
     {#if detail}<span class="muted">{detail.has_memory ? 'remembered' : 'no memory yet'}{isCurrent ? ' · current' : ''}</span>{/if}
   </div>

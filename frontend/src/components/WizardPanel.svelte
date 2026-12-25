@@ -256,14 +256,14 @@
       <label>Microphone
         <select bind:value={inputIndex}>
           <option value={-1}>System default</option>
-          {#each inputs as d (d.index)}<option value={d.index}>{d.name}{d.host_api ? ` (${d.host_api})` : ''}</option>{/each}
+          {#each inputs as d, i (`${d.index}-${i}`)}<option value={d.index}>{d.name}{d.host_api ? ` (${d.host_api})` : ''}</option>{/each}
         </select>
       </label>
       {#if inputs.length === 0}<p class="muted">No input devices reported by the backend yet — system default will be used.</p>{/if}
       <label>Monitor (where you hear yourself)
         <select bind:value={monitorIndex}>
           <option value={-1}>System default</option>
-          {#each outputs as d (d.index)}
+          {#each outputs as d, i (`${d.index}-${i}`)}
             <option value={d.index}>{d.name}{d.virtual_mic_kind ? ' — virtual cable (not for monitoring)' : ''}</option>
           {/each}
         </select>
@@ -329,7 +329,7 @@
           setup now and apply routing later.</p>
       {/if}
       <div class="cards">
-        {#each presets as preset (preset.id)}
+        {#each presets as preset, i (`${preset.id}-${i}`)}
           <button class="card" class:selected={routingPreset === preset.id} disabled={!cable}
             onclick={() => (routingPreset = routingPreset === preset.id ? null : preset.id)}>
             <strong>{preset.label}</strong><span>{preset.description}</span>

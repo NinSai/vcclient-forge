@@ -167,7 +167,7 @@
     {/if}
 
     <div class="cards">
-      {#each profiles as profile (profile.id)}
+      {#each profiles as profile, i (`${profile.id}-${i}`)}
         <button class="card" class:selected={selected === profile.id} onclick={() => loadPreview(profile.id)}>
           <strong>
             {profile.label}
@@ -192,7 +192,7 @@
             <tr><th>Setting</th><th>Current</th><th>After</th><th>Applies</th></tr>
           </thead>
           <tbody>
-            {#each preview.diff as row (row.field)}
+            {#each preview.diff as row, i (`${row.field}-${i}`)}
               <tr class:changed={row.changed}>
                 <td>{row.label}</td>
                 <td>{row.current_display}</td>

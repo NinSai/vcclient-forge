@@ -155,7 +155,7 @@
     <select aria-label="Cast profile" value={activeProfileId}
       onchange={e => run(async () => applyState(await api(
         `/api/domain/cast/profiles/${e.currentTarget.value}/activate`, { method: 'POST' })))}>
-      {#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+      {#each profiles as p, i (`${p.id}-${i}`)}<option value={p.id}>{p.name}</option>{/each}
     </select>
     <input placeholder="New cast name" bind:value={newProfileName} />
     <button class="button small" disabled={!newProfileName.trim()}
@@ -185,7 +185,7 @@
     </div>
 
     <div class="grid">
-      {#each profile.slots as slot, index (slot.id)}
+      {#each profile.slots as slot, index (`${slot.id}-${index}`)}
         <div class="slot" class:active={current?.slot_id === slot.id && current?.profile_id === profile.id}
           style="--cast-color: {slot.color}">
           <div class="row">
@@ -201,7 +201,7 @@
           <select aria-label="Voice" value={slot.model_id ?? ''}
             onchange={e => patchSlot(slot, { model_id: e.currentTarget.value || null })}>
             <option value="">— no voice —</option>
-            {#each models as model (model.id)}<option value={model.id}>{model.name}</option>{/each}
+            {#each models as model, i (`${model.id}-${i}`)}<option value={model.id}>{model.name}</option>{/each}
             {#if slot.model_id && slot.model_installed === false}
               <option value={slot.model_id}>{slot.model_id} (not installed)</option>
             {/if}

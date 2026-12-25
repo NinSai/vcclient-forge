@@ -283,13 +283,28 @@ def default_plugin_dirs() -> list[Path]:
 def discover_plugins(dirs: list[Path] | None = None, *, limit: int = 500) -> list[PluginInfo]:
     """Scan for .vst3/.clap bundles by name only. Binaries are never loaded."""
     found: list[PluginInfo] = []
+    seen_paths: set[str] = set()
+    seen_dirs: set[str] = set()
     for root in dirs if dirs is not None else default_plugin_dirs():
-        if not root.is_dir():
+        # Overlapping roots are normal on Windows (COMMONPROGRAMFILES and
+        # PROGRAMFILES both resolve into "Program Files\Common Files"),
+        # which previously produced duplicate plugin entries.
+        dir_key = str(root).replace("\\", "/").rstrip("/").lower()
+        if dir_key in seen_dirs or not root.is_dir():
             continue
+        seen_dirs.add(dir_key)
         for entry in sorted(root.rglob("*")):
             suffix = entry.suffix.lower()
             if suffix not in (".vst3", ".clap"):
                 continue
+            # Skip binaries inside a .vst3 bundle directory; the bundle
+            # itself is the plugin entry.
+            if any(part.lower().endswith(".vst3") for part in entry.parts[:-1]):
+                continue
+            path_key = str(entry).replace("\\", "/").lower()
+            if path_key in seen_paths:
+                continue
+            seen_paths.add(path_key)
             # Vendor = parent folder when nested one level (common VST3 layout).
             vendor = entry.parent.name if entry.parent != root else None
             found.append(
