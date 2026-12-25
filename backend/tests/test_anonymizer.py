@@ -62,20 +62,20 @@ def test_strength_mapping_monotonic_and_capped():
     assert [p.smoothing_blend for p in down] == sorted(p.smoothing_blend for p in down)
     assert [p.smoothing_width_bins for p in down] == sorted(p.smoothing_width_bins for p in down)
     # Intelligibility caps; formants move half as far as pitch.
-    assert down[-1].pitch_semitones == -5.0
-    assert down[-1].formant_semitones == -2.5
-    assert anonymizer_params(1.0, "up").pitch_semitones == 5.0
-    assert down[-1].envelope_preservation == pytest.approx(0.5)
+    assert down[-1].pitch_semitones == -7.0
+    assert down[-1].formant_semitones == -4.0
+    assert anonymizer_params(1.0, "up").pitch_semitones == 7.0
+    assert down[-1].envelope_preservation == pytest.approx(1 - 4/7, abs=1e-3)
 
 
 def test_pitch_shift_direction_and_magnitude_measurable():
     x = _harmonic()
-    for direction, expected in (("down", 200 * 2 ** (-5 / 12)), ("up", 200 * 2 ** (5 / 12))):
+    for direction, expected in (("down", 200 * 2 ** (-7 / 12)), ("up", 200 * 2 ** (7 / 12))):
         y = _run(x, AnonymizerSettings(enabled=True, strength=1.0, direction=direction))
         assert _peak_freq(y) == pytest.approx(expected, abs=6.0)
-    # Default preset (0.6 down) is a clear but moderate shift.
+    # Default preset (0.75 down = -5.25 st) is clearly audible.
     y = _run(x, AnonymizerSettings(enabled=True))
-    assert _peak_freq(y) == pytest.approx(200 * 2 ** (-3 / 12), abs=6.0)
+    assert _peak_freq(y) == pytest.approx(200 * 2 ** (-5.25 / 12), abs=6.0)
 
 
 def test_measured_pitch_monotonic_in_strength():
@@ -158,7 +158,7 @@ def test_router_endpoints_toggle_and_persistence():
         json={"enabled": True, "strength": 0.8, "direction": "up"},
     ).json()
     assert saved["anonymizer"]["strength"] == 0.8
-    assert saved["params"]["pitch_semitones"] == pytest.approx(4.0)
+    assert saved["params"]["pitch_semitones"] == pytest.approx(5.6)
     assert saved["declared_latency_ms"]["48000"] == pytest.approx(1024 / 48.0, abs=0.01)
     # Persisted across a fresh read (sidecar next to isolated test config,
     # or the settings mechanism once the parent adds the field).
@@ -173,3 +173,30 @@ def test_router_endpoints_toggle_and_persistence():
     assert client.put("/api/domain/anonymizer", json={"strength": 2.0}).status_code == 422
     # Leave the shared test config in the default-off state.
     client.put("/api/domain/anonymizer", json={"enabled": False, "strength": 0.6, "direction": "down"})
+
+
+def test_default_strength_clearly_audible():
+    params = AnonymizerSettings(enabled=True).params
+    assert abs(params.pitch_semitones) >= 5.0
+    assert abs(params.formant_semitones) >= 2.5
+
+
+def test_live_apply_updates_running_snapshot(monkeypatch):
+    from vcclient.voice_changer.session_manager import session_manager as sm
+
+    class FakeSnapshot:
+        anonymizer = None
+
+        def model_copy(self, update):
+            clone = FakeSnapshot()
+            clone.anonymizer = update["anonymizer"]
+            return clone
+
+    monkeypatch.setattr(sm, "_status", "running")
+    monkeypatch.setattr(sm, "_active_snapshot", FakeSnapshot())
+    monkeypatch.setattr(sm.VoiceChanger, "peek_instance", staticmethod(lambda: None))
+    settings = AnonymizerSettings(enabled=True, strength=0.9)
+    assert sm.update_live_anonymizer(settings) is True
+    assert sm._active_snapshot.anonymizer is settings
+    monkeypatch.setattr(sm, "_status", "stopped")
+    assert sm.update_live_anonymizer(settings) is False

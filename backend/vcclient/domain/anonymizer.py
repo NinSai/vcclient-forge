@@ -21,8 +21,8 @@ not a true vocal-tract model. A strength-scaled spectral-magnitude
 smoothing additionally blurs fine speaker-specific spectral detail.
 
 Strength mapping (monotonic, extremes limited for intelligibility):
-    strength 0..1 -> pitch 0..5 semitones, formant 0..2.5 semitones,
-    smoothing blend 0..0.35 over a widening frequency window.
+    strength 0..1 -> pitch 0..7 semitones, formant 0..4 semitones,
+    smoothing blend 0..0.45 over a widening frequency window.
 Direction is down by default (usually less fatiguing than up); up is
 available. Defaults are off. Bypass (disabled, or strength 0) returns the
 input array unchanged, bit-identical, and touches no state. When active
@@ -46,11 +46,12 @@ DISCLAIMER = (
     "voice-biometric identification or people who know your voice."
 )
 
-# Intelligibility limits: beyond ~5 semitones pitch / ~2.5 formant the
-# result stops sounding like clear speech, so strength caps there.
-MAX_PITCH_SEMITONES = 5.0
-MAX_FORMANT_SEMITONES = 2.5
-MAX_SMOOTHING_BLEND = 0.35
+# Range tuned so the default is clearly audible as a different speaker
+# (user feedback: -3 st with half-preserved formants was too subtle);
+# max stays intelligible for most voices.
+MAX_PITCH_SEMITONES = 7.0
+MAX_FORMANT_SEMITONES = 4.0
+MAX_SMOOTHING_BLEND = 0.45
 
 
 def frame_size_for(sample_rate: int) -> int:
@@ -90,7 +91,7 @@ class AnonymizerSettings(BaseModel):
     """Persisted settings; default off, moderate disguise when first enabled."""
 
     enabled: bool = False
-    strength: float = Field(default=0.6, ge=0.0, le=1.0)
+    strength: float = Field(default=0.75, ge=0.0, le=1.0)
     direction: Literal["down", "up"] = "down"
 
     @property

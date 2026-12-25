@@ -10,6 +10,7 @@
   let settings = $state<Anonymizer | null>(null);
   let params = $state<Params | null>(null);
   let live = $state(false);
+  let sessionRunning = $state(false);
   let latency48k = $state<number | null>(null);
   let disclaimer = $state(
     'Voice disguise only — not guaranteed anonymity. This shifts pitch and formants so you sound ' +
@@ -35,6 +36,7 @@
     const p = data?.params as Params | undefined;
     params = p && typeof p.pitch_semitones === 'number' ? p : null;
     live = data?.live_in_pipeline === true;
+    sessionRunning = data?.session_running === true;
     const lat = (data?.declared_latency_ms as Record<string, unknown> | undefined)?.['48000'];
     latency48k = typeof lat === 'number' ? lat : null;
     if (typeof data?.disclaimer === 'string' && data.disclaimer) disclaimer = data.disclaimer;
@@ -50,7 +52,7 @@
     if (!settings) return;
     try {
       apply(await api('/api/domain/anonymizer', { method: 'PUT', body: JSON.stringify(settings) }));
-      message = live ? 'Saved.' : 'Saved. Takes effect once wired into the session pipeline.';
+      message = sessionRunning ? 'Applied live — you should hear the change now.' : 'Saved. Press Start (passthrough is fine, no model needed) to hear it.';
     } catch { message = ui.t('forge.domain_error'); }
   }
 
@@ -58,7 +60,7 @@
     try {
       apply(await api('/api/domain/anonymizer/toggle', { method: 'POST' }));
       message = settings?.enabled
-        ? (live ? 'Disguise on.' : 'Disguise on — takes effect once wired into the session pipeline.')
+        ? (sessionRunning ? 'Disguise ON and applied live.' : 'Disguise on — press Start (passthrough works, no model needed) to hear it.')
         : 'Disguise off.';
     } catch { message = ui.t('forge.domain_error'); }
   }
@@ -78,7 +80,8 @@
     top of a converted voice — clear, intelligible speech that sounds like a
     different speaker. No RVC model required.
     {#if settings?.enabled && latency48k !== null}Adds {latency48k.toFixed(1)} ms at 48 kHz.{/if}
-    {#if settings && !live}Not yet live in the pipeline — settings are saved.{/if}
+    {#if settings?.enabled && !sessionRunning}<strong>Press Start to hear it</strong> — passthrough mode works, no voice model needed. Changes apply live while running.{/if}
+    {#if settings?.enabled && sessionRunning}<strong>● Disguise active now.</strong>{/if}
   </p>
   <p class="disclaimer" role="note">{disclaimer}</p>
   {#if settings}

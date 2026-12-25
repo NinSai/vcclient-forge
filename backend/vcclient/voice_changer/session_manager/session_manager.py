@@ -73,6 +73,26 @@ def get_active_snapshot() -> SessionSnapshot | None:
     return _active_snapshot
 
 
+def update_live_anonymizer(anonymizer: Any) -> bool:
+    """Apply voice-disguise settings to the running session immediately.
+
+    The convert loop reads the active snapshot per chunk, so swapping it
+    here makes toggle/strength changes audible without a restart (the
+    anonymizer API previously only persisted settings, so enabling the
+    disguise while running had no audible effect). Returns True when a
+    session is starting/running and the update was applied live.
+    """
+    global _active_snapshot
+    with _lock:
+        if _status not in ("starting", "running") or _active_snapshot is None:
+            return False
+        _active_snapshot = _active_snapshot.model_copy(update={"anonymizer": anonymizer})
+        vc = VoiceChanger.peek_instance()
+        if vc is not None:
+            vc.apply_live_snapshot(_active_snapshot)
+        return True
+
+
 def is_session_starting_or_running() -> bool:
     with _lock:
         return _status in ("starting", "running")

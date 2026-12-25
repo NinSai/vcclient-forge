@@ -95,7 +95,26 @@ def _live_in_pipeline() -> bool:
         return False
 
 
-def _payload(settings: AnonymizerSettings, persistence: str) -> dict:
+def _apply_live(settings: AnonymizerSettings) -> bool:
+    try:
+        from vcclient.voice_changer.session_manager.session_manager import update_live_anonymizer
+
+        return update_live_anonymizer(settings)
+    except Exception as exc:  # live-apply must never break saving settings
+        logger.warning("anonymizer live-apply failed: %s", exc)
+        return False
+
+
+def _session_running() -> bool:
+    try:
+        from vcclient.voice_changer.session_manager.session_manager import is_session_starting_or_running
+
+        return is_session_starting_or_running()
+    except Exception:
+        return False
+
+
+def _payload(settings: AnonymizerSettings, persistence: str, applied_live: bool = False) -> dict:
     return {
         "anonymizer": settings.model_dump(),
         "params": settings.params.model_dump(),
@@ -105,6 +124,8 @@ def _payload(settings: AnonymizerSettings, persistence: str) -> dict:
             "16000": round(settings.declared_latency_ms(16000), 2),
         },
         "live_in_pipeline": _live_in_pipeline(),
+        "applied_live": applied_live,
+        "session_running": applied_live or _session_running(),
         "persistence": persistence,
         "disclaimer": DISCLAIMER,
         "note": (
@@ -132,14 +153,14 @@ class RestAPIAnonymizer:
 
     def put_anonymizer(self, payload: AnonymizerSettings) -> dict:
         persistence = _save_state(_AnonymizerState(anonymizer=payload))
-        return _payload(payload, persistence)
+        return _payload(payload, persistence, applied_live=_apply_live(payload))
 
     def post_toggle(self) -> dict:
         """One-click on/off; keeps the stored strength/direction."""
         state, _p = _load_state()
         state.anonymizer.enabled = not state.anonymizer.enabled
         persistence = _save_state(state)
-        return _payload(state.anonymizer, persistence)
+        return _payload(state.anonymizer, persistence, applied_live=_apply_live(state.anonymizer))
 
     def get_benchmark(self, sample_rate: int = 48000) -> dict:
         if not (8000 <= sample_rate <= 192000):
