@@ -138,7 +138,7 @@ def test_real_plugin_without_pedalboard_is_unavailable_not_faked(tmp_path):
     host = VstHost()  # no fake env
     status = host.load(str(bundle), SR)
     assert status.state == "unavailable"
-    assert "pedalboard is not installed" in (status.notice or "")
+    assert "bundled pedalboard library failed to load" in (status.notice or "")
     host.set_enabled(True)
     x = _audio()
     assert host.process(x, SR) is x

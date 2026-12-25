@@ -24,5 +24,5 @@
   only), transcript/translation/TTS playback; RVC routing unavailable (bulk queue
   bound to live session), Gemini/local are architecture-only.
 - Accent-flavor presets (not accent conversion), VST3 hosting via optional
-  pedalboard extra (GPLv3, not bundled by default; isolated worker, crash bypass),
+  pedalboard bundled (GPLv3 accepted for this fork; isolated worker, crash bypass),
   one-click OBS stream setup (backup/preview/undo, own sources only).

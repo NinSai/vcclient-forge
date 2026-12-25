@@ -104,9 +104,9 @@
   </p>
   {#if pedalboard === false}
     <p role="note">
-      VST3 hosting is unavailable in this build: the optional pedalboard
-      library is not installed. Discovered plugins are listed, but none can
-      be loaded; audio passes through unchanged.
+      VST3 hosting is unavailable: the bundled pedalboard library failed to
+      load in this build. Discovered plugins are listed, but none can be
+      loaded; audio passes through unchanged.
     </p>
   {/if}
   {#if status?.notice}<p role="alert">{status.notice}</p>{/if}

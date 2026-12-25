@@ -29,11 +29,14 @@ dependencies = [
     "pyrnnoise>=0.4.6; sys_platform != 'darwin'",
     "onnx>=1.16.0",
     "onnxscript>=0.1.0",
+    # VST3 hosting (GPLv3; this fork's builds are GPLv3, see THIRD-PARTY-NOTICES.md)
+    "pedalboard>=0.9.20,<0.10",
 ]
 
 [project.optional-dependencies]
-# Optional VST3 hosting via pedalboard (GPLv3; only for builds accepting GPL obligations)
-vst = ["pedalboard>=0.9.20,<0.10"]
+# pedalboard moved to main dependencies (GPLv3 accepted for this fork);
+# extra kept empty so existing `--extra vst` invocations keep working.
+vst = []
 nvidia = [
     "onnxruntime-gpu>=1.27.0,<1.33.0; sys_platform == 'win32' or sys_platform == 'linux'",
     "nvidia-cublas>=13.0.0,<14; sys_platform == 'win32' or sys_platform == 'linux'",

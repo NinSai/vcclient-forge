@@ -40,7 +40,7 @@ def prepare_artifacts(builder: ModuleType, mock_freeze: bool = True) -> Path:
         ),
         encoding="utf-8",
     )
-    for name in ("start.bat", "start.sh", "README.md", "LICENSE"):
+    for name in ("start.bat", "start.sh", "README.md", "LICENSE", "LICENSE-GPL-3.0.txt", "THIRD-PARTY-NOTICES.md"):
         (root / name).write_text("asset", encoding="utf-8")
     desktop_name = "vcclient-forge.exe" if builder.platform.system() == "Windows" else "vcclient-forge"
     desktop = root / "desktop/bin" / desktop_name
@@ -82,6 +82,8 @@ def test_backend_freezes_isolated_environment(tmp_path: Path, monkeypatch: pytes
     assert str(tmp_path / "package.json") + ":vcclient" in freeze
     assert "vcclient.server.vcserver_websocket" in freeze
     assert "vcclient.voice_changer.slot_manager.onnx_exporter" in freeze
+    assert "vcclient.domain.vst_worker" in freeze
+    assert freeze[freeze.index("pedalboard") - 1] == "--collect-all"
     for excluded in ("pyrnnoise", "audiolab", "av", "matplotlib"):
         idx = freeze.index(excluded)
         assert freeze[idx - 1] == "--exclude-module"
@@ -293,6 +295,8 @@ def test_non_windows_package_includes_desktop_and_backend(
         "frontend/dist/assets/image.png",
         "start.bat",
         "LICENSE",
+        "LICENSE-GPL-3.0.txt",
+        "THIRD-PARTY-NOTICES.md",
         "build/packaging/{platform}-standard_3.14/backend-manifest.json",
         "build/packaging/{platform}-standard_3.14/dist/main/main.exe",
         "build/packaging/{platform}-standard_3.14/dist/main/_internal/runtime.dll",

@@ -6,10 +6,10 @@ Python VST3 host. Wheels exist for CPython 3.14 / win_amd64 (0.9.20+,
 ``load_plugin(path)`` + ``plugin.parameters`` + ``setattr(plugin, name, v)``
 + ``plugin(audio, sample_rate=..., buffer_size=..., reset=False)`` is the
 whole API we need. Two catches: (1) pedalboard is GPLv3 (JUCE + Steinberg
-VST3 SDK) while this repo is MIT, so it must ship as an *optional* extra,
-never a core dependency, and a bundled build carries GPL obligations for
-the combined distribution; (2) a plugin is arbitrary native code, so it
-must never load in the main process.
+VST3 SDK); upstream is MIT, but this fork's owner accepted GPLv3 for its
+builds, so pedalboard is a core dependency and fork builds are distributed
+under GPLv3 (see THIRD-PARTY-NOTICES.md); (2) a plugin is arbitrary native
+code, so it must never load in the main process.
 
 Design: the plugin lives in a child process (``vst_worker``) — the only
 module that imports pedalboard. The main process only checks
@@ -32,9 +32,9 @@ Pedalboard does not report the plugin's internal latency, so
 unreported delay — stated in the UI, not hidden.
 
 Parent wiring (not done here, disjoint files):
-- pyproject: optional extra ``vst = ["pedalboard>=0.9.20,<0.10"]`` and
-  build sync ``--extra vst`` only for builds that accept GPLv3; PyInstaller
-  must collect pedalboard's native extension (``--collect-all pedalboard``).
+- pyproject: pedalboard is a main dependency; scripts/build_package.py
+  passes ``--collect-all pedalboard`` to PyInstaller and ships the GPLv3
+  license + third-party notices in the package.
 - backend/main.py: before starting the server, if ``--vst-worker`` in
   sys.argv: ``from vcclient.domain.vst_worker import main; main(); return``
   (frozen exe re-executes itself as the worker; source runs use ``-m``).
@@ -243,7 +243,7 @@ class VstHost:
             if not self._status.pedalboard_available and not fake:
                 self._status.state = "unavailable"
                 self._status.notice = (
-                    "VST3 hosting unavailable: pedalboard is not installed in this build "
+                    "VST3 hosting unavailable: the bundled pedalboard library failed to load "
                     "(optional 'vst' extra). Audio passes through unchanged."
                 )
                 return self.status

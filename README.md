@@ -142,4 +142,6 @@ The author and contributors assume no liability for any direct, indirect, incide
 
 ## License
 
-VCClient Forge is licensed under the MIT License. See [LICENSE](LICENSE) for the full text and copyright notices.
+Upstream VCClient Forge is licensed under the MIT License. See [LICENSE](LICENSE) for the full text and copyright notices.
+
+**This fork (NinSai/vcclient-forge)** bundles [pedalboard](https://github.com/spotify/pedalboard) for VST3 plugin hosting, which is licensed under the GNU General Public License v3.0. As a result, **builds of this fork are distributed under GPLv3** as a combined work; the corresponding source is this repository. See [LICENSE-GPL-3.0.txt](LICENSE-GPL-3.0.txt) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Upstream VCClient Forge remains MIT-licensed.

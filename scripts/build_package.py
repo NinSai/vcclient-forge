@@ -208,6 +208,12 @@ def freeze_backend(edition: str, python_version: str = "3.14") -> Path:
         "vcclient.server.vcserver_websocket",
         "--hidden-import",
         "vcclient.voice_changer.slot_manager.onnx_exporter",
+        "--hidden-import",
+        "vcclient.domain.vst_worker",
+        # pedalboard (GPLv3) native extension for VST3 hosting; bundled in
+        # this fork's builds, see THIRD-PARTY-NOTICES.md
+        "--collect-all",
+        "pedalboard",
     ]
     for excluded in PYRNNOISE_EXCLUDED_MODULES:
         freeze_command.extend(["--exclude-module", excluded])
@@ -307,7 +313,7 @@ def validate_artifacts(edition: str, python_version: str) -> tuple[Path, Path]:
     desktop = PROJECT_ROOT / "desktop" / "bin" / desktop_name
     if not desktop.is_file() or desktop.stat().st_size == 0:
         missing.append(str(desktop))
-    for name in ("start.bat", "start.sh", "README.md", "LICENSE"):
+    for name in ("start.bat", "start.sh", "README.md", "LICENSE", "LICENSE-GPL-3.0.txt", "THIRD-PARTY-NOTICES.md"):
         if not (PROJECT_ROOT / name).is_file():
             missing.append(str(PROJECT_ROOT / name))
     if missing:
@@ -346,6 +352,8 @@ def build_package(
         "start.bat",
         "start.sh",
         "LICENSE",
+        "LICENSE-GPL-3.0.txt",
+        "THIRD-PARTY-NOTICES.md",
     ]
     if (PROJECT_ROOT / "MacStart.command").is_file():
         copy_targets.append("MacStart.command")
